@@ -123,6 +123,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         manager.release()
     }
 
+    /** 模型下载/加载失败后重试：重新下载内置模型并在本地通道下自动加载。 */
+    fun retryBuiltin() {
+        viewModelScope.launch(Dispatchers.IO) {
+            manager.ensureBuiltin()
+            refreshModels()
+            if (_channel.value == ChannelType.LOCAL) manager.autoLoadBuiltin()
+        }
+    }
+
     fun send(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return

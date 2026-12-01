@@ -112,7 +112,20 @@ fun NoteEditScreen(
                     label = { Text("内容形态") },
                 )
                 DropdownMenu(expanded = typeMenuOpen, onDismissRequest = { typeMenuOpen = false }) {
-                    allTypes.forEach { t ->
+                    commonTypes.forEach { t ->
+                        DropdownMenuItem(
+                            text = { Text(t.label) },
+                            onClick = { type = t; typeMenuOpen = false },
+                        )
+                    }
+                    androidx.compose.material3.HorizontalDivider()
+                    Text(
+                        "更多",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                    restTypes.forEach { t ->
                         DropdownMenuItem(
                             text = { Text(t.label) },
                             onClick = { type = t; typeMenuOpen = false },
@@ -396,7 +409,15 @@ private fun ItemRow(
     }
 }
 
-private val allTypes = NoteType.entries
+private val commonTypes = listOf(
+    NoteType.NOTE,
+    NoteType.LIST,
+    NoteType.SHOPPING,
+    NoteType.HABIT,
+    NoteType.LINKLIST,
+)
+
+private val restTypes = NoteType.entries.filter { it !in commonTypes }
 
 private val itemTypes = listOf(
     NoteType.LIST,

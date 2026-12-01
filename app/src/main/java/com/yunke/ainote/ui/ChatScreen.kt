@@ -61,6 +61,7 @@ fun ChatScreen(
     lastError: String?,
     onLoadModel: (String) -> Unit,
     onReleaseModel: () -> Unit,
+    onRetryBuiltin: () -> Unit,
     remoteConfig: RemoteConfig,
     onSaveRemoteConfig: (RemoteConfig) -> Unit,
     params: ChatParams,
@@ -106,6 +107,7 @@ fun ChatScreen(
                     lastError = lastError,
                     onLoad = onLoadModel,
                     onRelease = onReleaseModel,
+                    onRetry = onRetryBuiltin,
                 )
 
                 ChannelType.REMOTE -> RemoteBar(
@@ -212,6 +214,7 @@ private fun LocalModelBar(
     lastError: String?,
     onLoad: (String) -> Unit,
     onRelease: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Row(
@@ -223,7 +226,7 @@ private fun LocalModelBar(
             BuiltinStatus.COPYING -> {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        "内置模型下载中 ${(builtinProgress * 100).toInt()}%",
+                        "内置模型下载中 ${(builtinProgress * 100).toInt()}%（首次使用需下载）",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     LinearProgressIndicator(
@@ -233,11 +236,17 @@ private fun LocalModelBar(
                 }
             }
 
-            BuiltinStatus.ERROR -> Text(
-                "模型下载失败，请切换到云端或稍后重试",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
+            BuiltinStatus.ERROR -> Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    "模型下载失败：${lastError ?: "未知错误"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                TextButton(onClick = onRetry) { Text("重试") }
+            }
 
             else -> when (state) {
             ModelState.LOADED -> {

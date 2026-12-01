@@ -143,6 +143,7 @@ class MainActivity : ComponentActivity() {
                                         editingNew = true
                                         editTarget = null
                                     },
+                                    onToggleAll = { note, done -> vm.setTodoAllDone(note.id, done) },
                                 )
 
                                 MainTab.Docs -> DocsScreen()
@@ -177,6 +178,7 @@ class MainActivity : ComponentActivity() {
                                 lastError = lastError,
                                 onLoadModel = { chatVm.loadModel(it) },
                                 onReleaseModel = { chatVm.releaseModel() },
+                                onRetryBuiltin = { chatVm.retryBuiltin() },
                                 remoteConfig = remoteConfig,
                                 onSaveRemoteConfig = { chatVm.saveRemoteConfig(it) },
                                 params = chatParams,

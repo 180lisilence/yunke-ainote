@@ -1,6 +1,7 @@
 package com.yunke.ainote.llm
 
 import android.content.Context
+import android.os.StatFs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +48,8 @@ class ModelManager(context: Context) {
         const val MODEL_URL =
             "http://206.187.214.190:8083/models/Qwen3-0.6B-Q4_0.gguf"
         const val MODEL_SHA256 = "33bcc57074ec7b6eada5a90651ee546ec0c2b271002c22baf9f1b2dd1e8f75cb"
+        /** 下载前预留的最低可用空间（字节）。 */
+        private const val MIN_FREE_BYTES = 300L * 1024 * 1024
     }
 
     /**
@@ -65,6 +68,10 @@ class ModelManager(context: Context) {
         _builtinProgress.value = 0f
 
         runCatching {
+            val avail = availableBytes()
+            if (avail in 1 until MIN_FREE_BYTES) {
+                throw IllegalStateException("存储空间不足，请清理后重试")
+            }
             val tmp = File(modelDir, BUILTIN_MODEL_NAME + ".part")
             val conn = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -144,6 +151,9 @@ class ModelManager(context: Context) {
     }
 
     fun chat(prompt: String): String = engine.chat(prompt)
+
+    private fun availableBytes(): Long =
+        runCatching { StatFs(modelDir.absolutePath).availableBytes }.getOrDefault(0L)
 
     private fun sha256(file: File): String {
         val md = java.security.MessageDigest.getInstance("SHA-256")

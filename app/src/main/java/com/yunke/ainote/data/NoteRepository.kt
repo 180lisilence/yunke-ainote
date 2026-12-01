@@ -187,6 +187,13 @@ class NoteRepository(private val dao: NoteDao) {
     suspend fun togglePin(note: NoteEntity) =
         dao.setPinned(note.id, !note.isPinned, System.currentTimeMillis())
 
+    /** 待办整组勾选/取消：翻转该笔记全部子项的完成态。 */
+    suspend fun setTodoAllDone(noteId: String, done: Boolean) {
+        val note = dao.getById(noteId) ?: return
+        val items = note.itemsJson.toItems().map { it.copy(done = done) }
+        dao.upsert(note.copy(itemsJson = items.toItemsJson(), updatedAt = System.currentTimeMillis()))
+    }
+
     fun revisions(noteId: String): Flow<List<RevisionEntity>> = dao.revisionsForNote(noteId)
 
     /** 导出全量数据（笔记/文件夹/修订/对话）。 */
@@ -202,12 +209,49 @@ class NoteRepository(private val dao: NoteDao) {
     private suspend fun foldersList(): List<FolderEntity> =
         dao.exportFolders()
 
-    /** 导入备份：按文件夹→笔记→修订→对话顺序回填，冲突以覆盖为准。 */
-    suspend fun importBackup(data: BackupData) {
-        data.folders.forEach { dao.upsertFolder(it) }
-        data.notes.forEach { dao.upsert(it) }
+    /**
+     * 导入备份：按文件夹→笔记→修订→对话顺序回填。
+     * 冲突策略：同 id 已存在时保留 updatedAt 较新的一条，旧记录不被覆盖；
+     * 修订与对话按 REPLACE 回填。返回实际新写入/更新的笔记数。
+     */
+    suspend fun importBackup(data: BackupData): Int {
+        data.folders.forEach { incoming ->
+            val existing = dao.getFolder(incoming.id)
+            if (existing == null || incoming.updatedAt >= existing.updatedAt) {
+                dao.upsertFolder(incoming)
+            }
+        }
+        var imported = 0
+        data.notes.forEach { incoming ->
+            val existing = dao.getById(incoming.id)
+            if (existing == null || incoming.updatedAt >= existing.updatedAt) {
+                dao.upsert(incoming)
+                imported++
+            }
+        }
         data.revisions.forEach { dao.importRevision(it) }
         data.chatMessages.forEach { dao.upsertChatMessage(it) }
+        return imported
+    }
+
+    /**
+     * 存量脏数据清洗：归一未知形态、修复非法 itemsJson。
+     * 仅修正可识别的异常字段，不删除任何记录；可在启动后调用一次。
+     */
+    suspend fun cleanDirtyData() {
+        dao.exportAll().forEach { note ->
+            var changed = false
+            var fixed = note
+            if (NoteType.fromKey(note.type) == NoteType.NOTE && note.type != NoteType.NOTE.key) {
+                fixed = fixed.copy(type = NoteType.NOTE.key); changed = true
+            }
+            if (!note.itemsJson.isNullOrBlank()) {
+                runCatching { org.json.JSONArray(note.itemsJson) }.onFailure {
+                    fixed = fixed.copy(itemsJson = null); changed = true
+                }
+            }
+            if (changed) dao.upsert(fixed)
+        }
     }
 }
 

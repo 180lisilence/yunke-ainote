@@ -2,6 +2,7 @@ package com.yunke.ainote.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
@@ -35,7 +36,7 @@ class UpdateChecker(private val context: Context) {
 
         /** 统一商城总清单（扫描器 60 秒内自动跟上新包）。 */
         private const val MANIFEST_URL =
-            "http://206.187.214.190:8000/updater/manifest.json"
+            "https://lizyi.asia:8443/updater/manifest.json"
     }
 
     /** 拉取清单并返回比本地更新的条目；无更新或失败返回 null。 */
@@ -128,6 +129,7 @@ class UpdateChecker(private val context: Context) {
                 throw IllegalStateException("安装包校验失败（sha256 不一致）")
             }
         }
+        verifySignature(tmp)
         if (out.exists()) out.delete()
         if (!tmp.renameTo(out)) {
             tmp.copyTo(out, overwrite = true)
@@ -163,5 +165,48 @@ class UpdateChecker(private val context: Context) {
             }
         }
         return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** 校验下载包签名证书与当前安装包一致，防止被替换为篡改包。 */
+    private fun verifySignature(apk: File) {
+        val pm = context.packageManager
+        val current = currentFingerprints(pm)
+        val archive = archiveFingerprints(pm, apk)
+        if (archive.isEmpty()) throw IllegalStateException("安装包签名无法解析")
+        if (current.isEmpty() || archive != current) {
+            apk.delete()
+            throw IllegalStateException("安装包签名与当前应用不一致，已拒绝安装")
+        }
+    }
+
+    private fun currentFingerprints(pm: PackageManager): Set<String> {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                    .signingInfo?.let { it.apkContentsSigners.map { s -> fingerprint(s.toByteArray()) }.toSet() }
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES).signatures
+                    ?.map { fingerprint(it.toByteArray()) }?.toSet()
+            }
+        }.getOrNull().orEmpty()
+    }
+
+    private fun archiveFingerprints(pm: PackageManager, apk: File): Set<String> {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pm.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+                    ?.signingInfo?.let { it.apkContentsSigners.map { s -> fingerprint(s.toByteArray()) }.toSet() }
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_SIGNATURES)?.signatures
+                    ?.map { fingerprint(it.toByteArray()) }?.toSet()
+            }
+        }.getOrNull().orEmpty()
+    }
+
+    private fun fingerprint(bytes: ByteArray): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        return md.digest(bytes).joinToString("") { "%02x".format(it) }
     }
 }

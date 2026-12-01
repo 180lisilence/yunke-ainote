@@ -51,6 +51,7 @@ fun TodoScreen(
     notes: List<NoteEntity>,
     onOpen: (NoteEntity) -> Unit,
     onNew: () -> Unit,
+    onToggleAll: (NoteEntity, Boolean) -> Unit,
 ) {
     val todos = notes.mapNotNull { note ->
         todoProgress(note)?.let { note to it }
@@ -83,11 +84,15 @@ fun TodoScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(todos, key = { it.first.id }) { (note, progress) ->
+                    val (done, total) = progress
                     Card(Modifier.fillMaxWidth().clickable { onOpen(note) }) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Checkbox(
+                                checked = total > 0 && done == total,
+                                onCheckedChange = { onToggleAll(note, it) },
+                            )
                             Column(Modifier.weight(1f)) {
                                 Text(noteTitle(note), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                val (done, total) = progress
                                 Text(
                                     "$done/$total 已完成",
                                     style = MaterialTheme.typography.labelSmall,

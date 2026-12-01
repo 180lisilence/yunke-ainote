@@ -272,6 +272,9 @@ private fun noteSubtitle(note: NoteEntity): String {
         NoteType.BOARD, NoteType.WORKFLOW, NoteType.CALC ->
             items.joinToString("、") { "${it.text} ${it.extra ?: ""}".trim() }
         NoteType.HABIT -> items.joinToString("、") { "${it.text}${if (it.done) " ✓" else ""}".trim() }
+        NoteType.SNIPPETS -> items.joinToString("、") {
+            listOfNotNull(it.extra?.ifBlank { null }, it.text.ifBlank { null }).joinToString(" · ")
+        }
         else -> {
             val done = items.count { it.done }
             val first = items.firstOrNull()?.text.orEmpty()

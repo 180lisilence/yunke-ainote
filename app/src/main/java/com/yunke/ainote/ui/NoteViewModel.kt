@@ -52,6 +52,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
             started = SharingStarted.Lazily,
             initialValue = emptyList(),
         )
+        viewModelScope.launch { repository.cleanDirtyData() }
     }
 
     fun setFolderFilter(folderId: String?) {
@@ -98,6 +99,10 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.togglePin(note) }
     }
 
+    fun setTodoAllDone(noteId: String, done: Boolean) {
+        viewModelScope.launch { repository.setTodoAllDone(noteId, done) }
+    }
+
     fun revisions(noteId: String): Flow<List<RevisionEntity>> =
         repository.revisions(noteId)
 
@@ -105,9 +110,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching {
                 val data = repository.exportAll()
-                org.json.JSONObject().apply {
-                    put("schema", 1)
-                    put("exportedAt", System.currentTimeMillis())
+                val payload = org.json.JSONObject().apply {
                     put("notes", org.json.JSONArray(data.notes.map { org.json.JSONObject().apply {
                         put("id", it.id); put("rawText", it.rawText)
                         put("cleanedText", it.cleanedText); put("title", it.title)
@@ -135,6 +138,13 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                         put("id", it.id); put("sessionId", it.sessionId); put("role", it.role)
                         put("content", it.content); put("refs", it.refs); put("createdAt", it.createdAt)
                     } }))
+                }
+                org.json.JSONObject().apply {
+                    put("schema", BACKUP_SCHEMA)
+                    put("app", PACKAGE)
+                    put("exportedAt", System.currentTimeMillis())
+                    put("checksum", sha256(payload.toString()))
+                    put("data", payload)
                 }.toString(2)
             }.onSuccess { onResult(it) }.onFailure { onError(it.message ?: "导出失败") }
         }
@@ -143,8 +153,19 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
     fun importBackup(json: String, onDone: (Int) -> Unit, onError: (String) -> Unit) {
         viewModelScope.launch {
             runCatching {
-                val root = org.json.JSONObject(json)
-                val notes = root.getJSONArray("notes").let { arr ->
+                val root = runCatching { org.json.JSONObject(json) }
+                    .getOrElse { throw IllegalArgumentException("备份文件已损坏，无法解析") }
+                val schema = root.optInt("schema", 1)
+                if (schema > BACKUP_SCHEMA) {
+                    throw IllegalArgumentException("备份版本过新（schema $schema），请升级应用后再导入")
+                }
+                val payload = root.optJSONObject("data") ?: root
+                val checksum = root.optString("checksum", "")
+                if (checksum.isNotBlank() && sha256(payload.toString()) != checksum.lowercase()) {
+                    throw IllegalStateException("备份校验和不一致，文件可能已损坏或被篡改")
+                }
+
+                val notes = payload.getJSONArray("notes").let { arr ->
                     (0 until arr.length()).map { i ->
                         val o = arr.getJSONObject(i)
                         NoteEntity(
@@ -173,7 +194,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 }
-                val folders = root.getJSONArray("folders").let { arr ->
+                val folders = payload.getJSONArray("folders").let { arr ->
                     (0 until arr.length()).map { i ->
                         val o = arr.getJSONObject(i)
                         FolderEntity(
@@ -184,7 +205,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 }
-                val revisions = root.getJSONArray("revisions").let { arr ->
+                val revisions = payload.getJSONArray("revisions").let { arr ->
                     (0 until arr.length()).map { i ->
                         val o = arr.getJSONObject(i)
                         RevisionEntity(
@@ -194,7 +215,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 }
-                val chatMessages = root.getJSONArray("chatMessages").let { arr ->
+                val chatMessages = payload.getJSONArray("chatMessages").let { arr ->
                     (0 until arr.length()).map { i ->
                         val o = arr.getJSONObject(i)
                         ChatMessageEntity(
@@ -205,8 +226,17 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 repository.importBackup(BackupData(notes, folders, revisions, chatMessages))
-                notes.size
             }.onSuccess { onDone(it) }.onFailure { onError(it.message ?: "导入失败") }
+        }
+    }
+
+    private companion object {
+        const val BACKUP_SCHEMA = 2
+        const val PACKAGE = "com.yunke.ainote"
+
+        fun sha256(text: String): String {
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            return md.digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
         }
     }
 }
