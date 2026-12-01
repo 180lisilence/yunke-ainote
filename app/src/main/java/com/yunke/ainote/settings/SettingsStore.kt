@@ -80,10 +80,37 @@ class SettingsStore(context: Context) {
         get() = sp.getBoolean(KEY_LOCK_ENABLED, false)
         set(value) = sp.edit().putBoolean(KEY_LOCK_ENABLED, value).apply()
 
-    /** 应用锁密码（本地明文占位，后续可升级哈希/生物识别）。 */
-    var lockPin: String
-        get() = sp.getString(KEY_LOCK_PIN, "") ?: ""
-        set(value) = sp.edit().putString(KEY_LOCK_PIN, value).apply()
+    /** 应用锁密码哈希（salt:hash），不存明文。 */
+    var lockPinHash: String
+        get() = sp.getString(KEY_LOCK_PIN_HASH, "") ?: ""
+        private set(value) = sp.edit().putString(KEY_LOCK_PIN_HASH, value).apply()
+
+    /** 旧版明文密码（仅用于过渡期兼容校验，新密码不再写入）。 */
+    private val legacyLockPin: String
+        get() = sp.getString(KEY_LOCK_PIN_LEGACY, "") ?: ""
+
+    /** 设置/修改密码：写入加盐哈希并清除旧明文。传空则清除锁密码。 */
+    fun setLockPin(plain: String) {
+        val edit = sp.edit()
+        if (plain.isBlank()) {
+            edit.remove(KEY_LOCK_PIN_HASH).remove(KEY_LOCK_PIN_LEGACY)
+        } else {
+            edit.putString(KEY_LOCK_PIN_HASH, PinHasher.hash(plain))
+            edit.remove(KEY_LOCK_PIN_LEGACY)
+        }
+        edit.apply()
+    }
+
+    /** 校验密码：优先哈希比对，过渡期回退旧明文。 */
+    fun verifyLockPin(plain: String): Boolean {
+        val hash = lockPinHash
+        if (hash.isNotBlank()) return PinHasher.verify(plain, hash)
+        val legacy = legacyLockPin
+        return legacy.isNotBlank() && plain == legacy
+    }
+
+    /** 是否已有可用锁密码（哈希或旧明文）。 */
+    fun hasLockPin(): Boolean = lockPinHash.isNotBlank() || legacyLockPin.isNotBlank()
 
     /** 笔记排序模式 key，见 [com.yunke.ainote.data.SortMode]。 */
     var sortMode: String
@@ -115,7 +142,8 @@ class SettingsStore(context: Context) {
         const val KEY_THEME = "theme_mode"
         const val KEY_FONT = "font_scale"
         const val KEY_LOCK_ENABLED = "lock_enabled"
-        const val KEY_LOCK_PIN = "lock_pin"
+        const val KEY_LOCK_PIN_HASH = "lock_pin_hash"
+        const val KEY_LOCK_PIN_LEGACY = "lock_pin"
         const val KEY_SORT = "sort_mode"
         const val KEY_AUTO_SYNC = "auto_sync"
         const val KEY_SYNC_CELL = "sync_cellular"

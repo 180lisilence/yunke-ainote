@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yunke.ainote.update.UpdateViewModel
@@ -58,6 +59,7 @@ fun SettingsScreen(
     val contentResolver = context.contentResolver
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var showPrivacy by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { updateVm.check() }
 
@@ -148,7 +150,7 @@ fun SettingsScreen(
 
             Text("安全", style = MaterialTheme.typography.titleMedium)
             var lockEnabled by remember { mutableStateOf(store.lockEnabled) }
-            var lockPin by remember { mutableStateOf(store.lockPin) }
+            var pinInput by remember { mutableStateOf("") }
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -159,7 +161,7 @@ fun SettingsScreen(
                     onCheckedChange = {
                         lockEnabled = it
                         store.lockEnabled = it
-                        if (it && lockPin.isBlank()) {
+                        if (it && !store.hasLockPin()) {
                             status = "请先在下方设置密码"
                         }
                     },
@@ -167,15 +169,29 @@ fun SettingsScreen(
                 Text("应用锁（进入需验证密码）", style = MaterialTheme.typography.bodyLarge)
             }
             OutlinedTextField(
-                value = lockPin,
-                onValueChange = {
-                    lockPin = it
-                    store.lockPin = it
-                },
+                value = pinInput,
+                onValueChange = { pinInput = it },
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("设置/修改 4–8 位密码") },
                 singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
             )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                    if (pinInput.isBlank()) {
+                        status = "密码不能为空"
+                    } else {
+                        store.setLockPin(pinInput)
+                        pinInput = ""
+                        status = "密码已加密保存"
+                    }
+                }) { Text("保存密码") }
+                TextButton(onClick = {
+                    store.setLockPin("")
+                    pinInput = ""
+                    status = "已清除锁密码"
+                }) { Text("清除") }
+            }
 
             Text("快捷入口", style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -203,6 +219,9 @@ fun SettingsScreen(
                 Text("版本", style = MaterialTheme.typography.bodyLarge)
                 TextButton(onClick = { updateVm.check(manual = true) }) {
                     Text("检查更新")
+                }
+                TextButton(onClick = { showPrivacy = true }) {
+                    Text("隐私说明")
                 }
             }
 
@@ -232,6 +251,10 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+
+    if (showPrivacy) {
+        PrivacyDialog(onDismiss = { showPrivacy = false })
     }
 
     when (val s = updateState) {
@@ -313,4 +336,34 @@ private fun labelFor(mode: ThemeMode): String = when (mode) {
     ThemeMode.SYSTEM -> "跟随系统"
     ThemeMode.LIGHT -> "浅色"
     ThemeMode.DARK -> "深色"
+}
+
+@Composable
+private fun PrivacyDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("隐私说明") },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PrivacySection("信息采集", "笔记标题、正文、条目、文件夹、标签、待办勾选状态，以及应用锁密码、本地设置项。")
+                PrivacySection("本地存储", "以上数据默认保存在本机数据库与本地设置中，不上传服务器；应用锁密码经加盐哈希后存储，不保存明文。")
+                PrivacySection("AI 对话", "本地模型模式下对话不出本机；仅当你主动填写远端接口地址与密钥时，对话内容才发送到你指定的第三方端点。")
+                PrivacySection("权限用途", "悬浮窗用于速记窗；通知用于到点提醒（预留）；存储用于备份导入导出。")
+                PrivacySection("删除方式", "删除的笔记先进入最近删除，可清空；可随时导出备份；卸载应用将清除全部本地数据。")
+                PrivacySection("其他", "本应用不注册第三方账号，不含支付与广告追踪。")
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } },
+    )
+}
+
+@Composable
+private fun PrivacySection(title: String, body: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        Text(body, style = MaterialTheme.typography.bodyMedium)
+    }
 }

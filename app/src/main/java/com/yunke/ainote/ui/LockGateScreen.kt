@@ -20,11 +20,11 @@ import androidx.compose.ui.unit.dp
 
 /**
  * 应用锁解锁门：开启后进入主界面前先验证本地密码。
- * 密码存 SettingsStore，仅做本地占位校验，后续可升级哈希/生物识别。
+ * 校验由调用方通过 [onVerify] 完成（加盐哈希比对）。
  */
 @Composable
 fun LockGate(
-    expectedPin: String,
+    onVerify: (String) -> Boolean,
     onUnlocked: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
@@ -50,7 +50,7 @@ fun LockGate(
             Text("密码不正确", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
         TextButton(onClick = {
-            if (input == expectedPin) onUnlocked() else error = true
+            if (onVerify(input)) onUnlocked() else error = true
         }) { Text("解锁") }
     }
 }

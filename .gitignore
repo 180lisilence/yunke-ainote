@@ -8,6 +8,9 @@ app/.cxx/
 
 # 本地配置（含 SDK 路径/密钥，不入库）
 local.properties
+keystore.properties
+*.keystore
+app/release.keystore
 
 # 大体积第三方依赖与模型（不入库，随仓库单独获取）
 third_party/

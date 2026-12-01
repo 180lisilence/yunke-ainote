@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
                 var editingNew by remember { mutableStateOf(false) }
                 var editTarget by remember { mutableStateOf<NoteEntity?>(null) }
                 var openedFolder by remember { mutableStateOf<String?>(null) }
-                var unlocked by remember { mutableStateOf(!store.lockEnabled || store.lockPin.isBlank()) }
+                var unlocked by remember { mutableStateOf(!store.lockEnabled || !store.hasLockPin()) }
 
                 val notes by vm.notes.collectAsStateWithLifecycle()
                 val filteredNotes by vm.filteredNotes.collectAsStateWithLifecycle()
@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
                 val lastError by chatVm.lastError.collectAsStateWithLifecycle()
 
                 if (!unlocked) {
-                    LockGate(expectedPin = store.lockPin, onUnlocked = { unlocked = true })
+                    LockGate(onVerify = { store.verifyLockPin(it) }, onUnlocked = { unlocked = true })
                     return@YunKeTheme
                 }
 
@@ -145,12 +145,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                 )
 
-                                MainTab.Docs -> DocsScreen(
-                                    onNew = {
-                                        editingNew = true
-                                        editTarget = null
-                                    },
-                                )
+                                MainTab.Docs -> DocsScreen()
 
                                 MainTab.Profile -> ProfileScreen(
                                     noteCount = notes.size,
