@@ -50,7 +50,7 @@ class NoteRepository(private val dao: NoteDao) {
         }
     }
 
-    /** 按内容形态保存：类型 + 标题 + 正文 + 子项 JSON + 归属文件夹 + 提醒时间。 */
+    /** 按内容形态保存：类型 + 标题 + 正文 + 子项 JSON + 归属文件夹 + 提醒时间 + 加锁。 */
     suspend fun saveTyped(
         type: String,
         title: String,
@@ -58,6 +58,7 @@ class NoteRepository(private val dao: NoteDao) {
         itemsJson: String?,
         folderId: String?,
         reminderAt: Long?,
+        locked: Boolean,
         existing: NoteEntity?,
     ): String {
         val now = System.currentTimeMillis()
@@ -73,6 +74,7 @@ class NoteRepository(private val dao: NoteDao) {
                     itemsJson = itemsJson,
                     folderId = folderId,
                     reminderAt = reminderAt,
+                    locked = locked,
                     source = "text",
                     createdAt = now,
                     updatedAt = now,
@@ -99,6 +101,7 @@ class NoteRepository(private val dao: NoteDao) {
                     itemsJson = itemsJson,
                     folderId = folderId ?: existing.folderId,
                     reminderAt = reminderAt,
+                    locked = locked,
                     updatedAt = now,
                 ),
             )

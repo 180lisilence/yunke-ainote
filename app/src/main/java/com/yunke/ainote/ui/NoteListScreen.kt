@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,20 +30,26 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yunke.ainote.R
 import com.yunke.ainote.data.NoteEntity
 import com.yunke.ainote.data.NoteType
+import com.yunke.ainote.data.SortMode
 import com.yunke.ainote.data.toItems
+import com.yunke.ainote.settings.SettingsStore
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -58,8 +66,16 @@ fun NoteListScreen(
     onOpenChat: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    val context = LocalContext.current
+    val store = remember { SettingsStore(context) }
+    var sortMode by rememberSaveable {
+        mutableStateOf(SortMode.fromKey(store.sortMode))
+    }
+    var showSort by remember { mutableStateOf(false) }
 
-    val filtered = notes.filter { matchesQuery(it, query.trim()) }
+    val filtered = notes
+        .filter { matchesQuery(it, query.trim()) }
+        .applySort(sortMode)
 
     Scaffold(
         topBar = {
@@ -71,12 +87,12 @@ fun NoteListScreen(
                             Icon(Icons.Outlined.ArrowBack, contentDescription = "返回")
                         }
                     },
-                    actions = { TopActions(onOpenChat) },
+                    actions = { TopActions(onOpenChat, onSort = { showSort = true }) },
                 )
             } else {
                 TopAppBar(
                     title = { Text("云笺") },
-                    actions = { TopActions(onOpenChat) },
+                    actions = { TopActions(onOpenChat, onSort = { showSort = true }) },
                 )
             }
         },
@@ -120,6 +136,14 @@ fun NoteListScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         Text(noteTitle(note), style = MaterialTheme.typography.titleMedium)
+                                        if (note.locked) {
+                                            Icon(
+                                                Icons.Outlined.Lock,
+                                                contentDescription = "已加锁",
+                                                modifier = Modifier.size(16.dp),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                         Text(
                                             NoteType.fromKey(note.type).label,
                                             style = MaterialTheme.typography.labelSmall,
@@ -147,11 +171,49 @@ fun NoteListScreen(
             }
         }
     }
+
+    if (showSort) {
+        SortDialog(
+            current = sortMode,
+            onPick = { mode ->
+                sortMode = mode
+                store.sortMode = mode.key
+                showSort = false
+            },
+            onDismiss = { showSort = false },
+        )
+    }
 }
 
 @Composable
-private fun TopActions(onOpenChat: () -> Unit) {
+private fun SortDialog(current: SortMode, onPick: (SortMode) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("笔记排序") },
+        text = {
+            Column {
+                SortMode.entries.forEach { mode ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onPick(mode) }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(selected = current == mode, onClick = { onPick(mode) })
+                        Text(mode.label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+@Composable
+private fun TopActions(onOpenChat: () -> Unit, onSort: () -> Unit) {
     TextButton(onClick = onOpenChat) { Text("AI 对话") }
+    IconButton(onClick = onSort) {
+        Icon(Icons.Outlined.UnfoldMore, contentDescription = "排序")
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -168,6 +230,16 @@ private fun TopActions(onOpenChat: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+private fun List<NoteEntity>.applySort(mode: SortMode): List<NoteEntity> {
+    val comparator: Comparator<NoteEntity> = when (mode) {
+        SortMode.UPDATED_DESC -> compareByDescending { it.updatedAt }
+        SortMode.UPDATED_ASC -> compareBy { it.updatedAt }
+        SortMode.CREATED_DESC -> compareByDescending { it.createdAt }
+        SortMode.CREATED_ASC -> compareBy { it.createdAt }
+    }
+    return sortedWith(compareByDescending<NoteEntity> { it.isPinned }.then(comparator))
 }
 
 private fun matchesQuery(note: NoteEntity, q: String): Boolean {    if (q.isEmpty()) return true

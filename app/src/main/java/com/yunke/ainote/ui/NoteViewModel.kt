@@ -62,8 +62,8 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.save(rawText, existing) }
     }
 
-    fun saveTyped(type: String, title: String, body: String, itemsJson: String?, folderId: String?, reminderAt: Long?, existing: NoteEntity?, onSaved: (String) -> Unit) {
-        viewModelScope.launch { onSaved(repository.saveTyped(type, title, body, itemsJson, folderId, reminderAt, existing)) }
+    fun saveTyped(type: String, title: String, body: String, itemsJson: String?, folderId: String?, reminderAt: Long?, locked: Boolean, existing: NoteEntity?, onSaved: (String) -> Unit) {
+        viewModelScope.launch { onSaved(repository.saveTyped(type, title, body, itemsJson, folderId, reminderAt, locked, existing)) }
     }
 
     fun createFolder(name: String, parentId: String? = null) {
@@ -119,6 +119,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                         put("sortOrder", it.sortOrder); put("isEncrypted", it.isEncrypted)
                         put("encryptionSalt", it.encryptionSalt); put("itemsJson", it.itemsJson)
                         put("reminderAt", it.reminderAt)
+                        put("locked", it.locked)
                         put("createdAt", it.createdAt); put("updatedAt", it.updatedAt)
                         put("deletedAt", it.deletedAt)
                     } }))
@@ -165,6 +166,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                             encryptionSalt = o.optString("encryptionSalt").ifBlank { null },
                             itemsJson = o.optString("itemsJson").ifBlank { null },
                             reminderAt = if (o.isNull("reminderAt")) null else o.optLong("reminderAt", 0).takeIf { it > 0 },
+                            locked = o.optBoolean("locked", false),
                             createdAt = o.optLong("createdAt", 0),
                             updatedAt = o.optLong("updatedAt", 0),
                             deletedAt = if (o.isNull("deletedAt")) null else o.optLong("deletedAt", 0),

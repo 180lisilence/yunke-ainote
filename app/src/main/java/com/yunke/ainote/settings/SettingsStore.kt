@@ -85,6 +85,22 @@ class SettingsStore(context: Context) {
         get() = sp.getString(KEY_LOCK_PIN, "") ?: ""
         set(value) = sp.edit().putString(KEY_LOCK_PIN, value).apply()
 
+    /** 笔记排序模式 key，见 [com.yunke.ainote.data.SortMode]。 */
+    var sortMode: String
+        get() = sp.getString(KEY_SORT, com.yunke.ainote.data.SortMode.DEFAULT.key)
+            ?: com.yunke.ainote.data.SortMode.DEFAULT.key
+        set(value) = sp.edit().putString(KEY_SORT, value).apply()
+
+    /** 自动同步（本地占位开关，预留云端同步）。 */
+    var autoSync: Boolean
+        get() = sp.getBoolean(KEY_AUTO_SYNC, true)
+        set(value) = sp.edit().putBoolean(KEY_AUTO_SYNC, value).apply()
+
+    /** 使用数据网络同步（本地占位开关）。 */
+    var syncOnCellular: Boolean
+        get() = sp.getBoolean(KEY_SYNC_CELL, false)
+        set(value) = sp.edit().putBoolean(KEY_SYNC_CELL, value).apply()
+
     private companion object {
         const val KEY_CHANNEL = "channel"
         const val KEY_BASE = "remote_base"
@@ -100,5 +116,8 @@ class SettingsStore(context: Context) {
         const val KEY_FONT = "font_scale"
         const val KEY_LOCK_ENABLED = "lock_enabled"
         const val KEY_LOCK_PIN = "lock_pin"
+        const val KEY_SORT = "sort_mode"
+        const val KEY_AUTO_SYNC = "auto_sync"
+        const val KEY_SYNC_CELL = "sync_cellular"
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
@@ -46,6 +47,7 @@ fun FolderScreen(
     onRename: (String, String) -> Unit,
     onDelete: (String) -> Unit,
     onOpenNotes: (String?) -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     var editing by remember { mutableStateOf<FolderEntity?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -54,7 +56,18 @@ fun FolderScreen(
         notes.count { it.folderId == folderId }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("文件夹") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("文件夹") },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.Outlined.ArrowBack, contentDescription = "返回")
+                        }
+                    }
+                },
+            )
+        },
         floatingActionButton = {
             FloatingActionButton(onClick = { creating = true }) {
                 Icon(Icons.Outlined.Add, contentDescription = "新建文件夹")

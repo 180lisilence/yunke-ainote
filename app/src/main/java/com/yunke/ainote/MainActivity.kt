@@ -20,27 +20,33 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yunke.ainote.data.NoteEntity
+import com.yunke.ainote.data.NoteType
+import com.yunke.ainote.data.toItems
 import com.yunke.ainote.settings.SettingsStore
 import com.yunke.ainote.ui.ChatScreen
 import com.yunke.ainote.ui.ChatViewModel
+import com.yunke.ainote.ui.DocsScreen
 import com.yunke.ainote.ui.FolderScreen
 import com.yunke.ainote.ui.LockGate
 import com.yunke.ainote.ui.NoteEditScreen
 import com.yunke.ainote.ui.NoteListScreen
 import com.yunke.ainote.ui.NoteViewModel
+import com.yunke.ainote.ui.ProfileScreen
 import com.yunke.ainote.ui.SettingsScreen
+import com.yunke.ainote.ui.TodoScreen
 import com.yunke.ainote.ui.TrashScreen
 import com.yunke.ainote.ui.nav.MainTab
+import com.yunke.ainote.ui.nav.Secondary
 import com.yunke.ainote.update.UpdateViewModel
 import com.yunke.ainote.ui.theme.FontScale
 import com.yunke.ainote.ui.theme.ThemeMode
 import com.yunke.ainote.ui.theme.YunKeTheme
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Chat
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.List
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
 
 class MainActivity : ComponentActivity() {
@@ -62,6 +68,9 @@ class MainActivity : ComponentActivity() {
             }
             YunKeTheme(mode = themeMode, fontScale = fontScale) {
                 var tab by remember { mutableStateOf(MainTab.Notes) }
+                var secondary by remember { mutableStateOf<Secondary?>(null) }
+                var autoSync by rememberSaveable { mutableStateOf(store.autoSync) }
+                var syncOnCellular by rememberSaveable { mutableStateOf(store.syncOnCellular) }
                 var editingNew by remember { mutableStateOf(false) }
                 var editTarget by remember { mutableStateOf<NoteEntity?>(null) }
                 var openedFolder by remember { mutableStateOf<String?>(null) }
@@ -103,27 +112,65 @@ class MainActivity : ComponentActivity() {
                     },
                 ) { padding ->
                     Box(Modifier.fillMaxSize().padding(padding)) {
-                        when (tab) {
-                            MainTab.Notes -> NoteListScreen(
-                                notes = if (openedFolder == null) notes else filteredNotes,
-                                folderName = folders.firstOrNull { it.id == openedFolder }?.name,
-                                onBackFromFolder = {
-                                    openedFolder = null
-                                    vm.setFolderFilter(null)
-                                },
-                                onNew = {
-                                    editingNew = true
-                                    editTarget = null
-                                },
-                                onOpen = {
-                                    editingNew = false
-                                    editTarget = it
-                                },
-                                onDelete = { vm.delete(it) },
-                                onOpenChat = { tab = MainTab.Chat },
-                            )
+                        when (secondary) {
+                            null -> when (tab) {
+                                MainTab.Notes -> NoteListScreen(
+                                    notes = if (openedFolder == null) notes else filteredNotes,
+                                    folderName = folders.firstOrNull { it.id == openedFolder }?.name,
+                                    onBackFromFolder = {
+                                        openedFolder = null
+                                        vm.setFolderFilter(null)
+                                    },
+                                    onNew = {
+                                        editingNew = true
+                                        editTarget = null
+                                    },
+                                    onOpen = {
+                                        editingNew = false
+                                        editTarget = it
+                                    },
+                                    onDelete = { vm.delete(it) },
+                                    onOpenChat = { secondary = Secondary.Chat },
+                                )
 
-                            MainTab.Chat -> ChatScreen(
+                                MainTab.Todo -> TodoScreen(
+                                    notes = notes,
+                                    onOpen = {
+                                        editingNew = false
+                                        editTarget = it
+                                    },
+                                    onNew = {
+                                        editingNew = true
+                                        editTarget = null
+                                    },
+                                )
+
+                                MainTab.Docs -> DocsScreen(
+                                    onNew = {
+                                        editingNew = true
+                                        editTarget = null
+                                    },
+                                )
+
+                                MainTab.Profile -> ProfileScreen(
+                                    noteCount = notes.size,
+                                    todoCount = pendingTodoCount(notes),
+                                    docCount = 0,
+                                    autoSync = autoSync,
+                                    onAutoSyncChange = {
+                                        autoSync = it
+                                        store.autoSync = it
+                                    },
+                                    syncOnCellular = syncOnCellular,
+                                    onSyncCellularChange = {
+                                        syncOnCellular = it
+                                        store.syncOnCellular = it
+                                    },
+                                    onOpenSecondary = { secondary = it },
+                                )
+                            }
+
+                            Secondary.Chat -> ChatScreen(
                                 messages = chatMessages,
                                 channel = channel,
                                 onChannelChange = { chatVm.setChannel(it) },
@@ -141,11 +188,11 @@ class MainActivity : ComponentActivity() {
                                 onSaveParams = { chatVm.saveChatParams(it) },
                                 usage = usage,
                                 onClearUsage = { chatVm.clearUsage() },
-                                onBack = { tab = MainTab.Notes },
+                                onBack = { secondary = null },
                                 onSend = { chatVm.send(it) },
                             )
 
-                            MainTab.Folders -> FolderScreen(
+                            Secondary.Folders -> FolderScreen(
                                 folders = folders,
                                 notes = notes,
                                 onCreate = { vm.createFolder(it) },
@@ -154,17 +201,20 @@ class MainActivity : ComponentActivity() {
                                 onOpenNotes = { folderId ->
                                     openedFolder = folderId
                                     vm.setFolderFilter(folderId)
+                                    secondary = null
                                     tab = MainTab.Notes
                                 },
+                                onBack = { secondary = null },
                             )
 
-                            MainTab.Trash -> TrashScreen(
+                            Secondary.Trash -> TrashScreen(
                                 trash = trash,
                                 onRestore = { vm.restore(it) },
                                 onPurge = { vm.permanentDelete(it) },
+                                onBack = { secondary = null },
                             )
 
-                            MainTab.Settings -> SettingsScreen(
+                            Secondary.Settings -> SettingsScreen(
                                 mode = themeMode,
                                 onModeChange = {
                                     themeMode = it
@@ -177,6 +227,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 updateVm = updateVm,
                                 noteVm = vm,
+                                onBack = { secondary = null },
                             )
                         }
                     }
@@ -198,8 +249,8 @@ class MainActivity : ComponentActivity() {
                             editingNew = false
                             editTarget = null
                         },
-                        onSave = { type, title, body, itemsJson, folderId, reminderAt, existing ->
-                            vm.saveTyped(type, title, body, itemsJson, folderId, reminderAt, existing) { noteId ->
+                        onSave = { type, title, body, itemsJson, folderId, reminderAt, locked, existing ->
+                            vm.saveTyped(type, title, body, itemsJson, folderId, reminderAt, locked, existing) { noteId ->
                                 com.yunke.ainote.reminder.ReminderScheduler.schedule(
                                     this@MainActivity, noteId, title, reminderAt,
                                 )
@@ -221,9 +272,19 @@ class MainActivity : ComponentActivity() {
 
     private fun iconFor(tab: MainTab) = when (tab) {
         MainTab.Notes -> Icons.Outlined.List
-        MainTab.Chat -> Icons.Outlined.Chat
-        MainTab.Folders -> Icons.Outlined.Folder
-        MainTab.Trash -> Icons.Outlined.Delete
-        MainTab.Settings -> Icons.Outlined.Settings
+        MainTab.Todo -> Icons.Outlined.CheckCircle
+        MainTab.Docs -> Icons.Outlined.Description
+        MainTab.Profile -> Icons.Outlined.Person
+    }
+
+    private fun pendingTodoCount(list: List<NoteEntity>): Int {
+        val todoTypes = setOf(
+            NoteType.LIST, NoteType.SHOPPING, NoteType.BOARD,
+            NoteType.WORKFLOW, NoteType.HABIT,
+        )
+        return list.sumOf { note ->
+            if (NoteType.fromKey(note.type) !in todoTypes) 0
+            else note.itemsJson.toItems().let { items -> items.size - items.count { it.done } }
+        }
     }
 }

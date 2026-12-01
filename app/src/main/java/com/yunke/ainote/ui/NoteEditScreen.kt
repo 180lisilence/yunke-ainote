@@ -57,7 +57,7 @@ fun NoteEditScreen(
     revisions: List<RevisionEntity>,
     folders: List<FolderEntity>,
     onBack: () -> Unit,
-    onSave: (type: String, title: String, body: String, itemsJson: String?, folderId: String?, reminderAt: Long?, existing: NoteEntity?) -> Unit,
+    onSave: (type: String, title: String, body: String, itemsJson: String?, folderId: String?, reminderAt: Long?, locked: Boolean, existing: NoteEntity?) -> Unit,
     onDelete: (String) -> Unit,
 ) {
     var title by remember { mutableStateOf(existing?.title ?: "") }
@@ -66,6 +66,7 @@ fun NoteEditScreen(
     var folderId by remember { mutableStateOf(existing?.folderId) }
     var folderMenuOpen by remember { mutableStateOf(false) }
     var reminderAt by remember { mutableStateOf(existing?.reminderAt) }
+    var locked by remember { mutableStateOf(existing?.locked ?: false) }
     var showTimePicker by remember { mutableStateOf(false) }
     val items = remember { mutableStateListOf<ItemPayload>().apply { addAll(existing?.itemsJson.toItems()) } }
     var typeMenuOpen by remember { mutableStateOf(false) }
@@ -89,7 +90,7 @@ fun NoteEditScreen(
                     }
                     TextButton(onClick = {
                         val itemsJson = if (usesItems) items.toItemsJson() else null
-                        onSave(type.key, title.trim(), body.trim(), itemsJson, folderId, reminderAt, existing)
+                        onSave(type.key, title.trim(), body.trim(), itemsJson, folderId, reminderAt, locked, existing)
                     }) { Text("保存") }
                 },
             )
@@ -212,6 +213,15 @@ fun NoteEditScreen(
                 if (reminderAt != null) {
                     TextButton(onClick = { reminderAt = null }) { Text("取消提醒") }
                 }
+            }
+
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Checkbox(checked = locked, onCheckedChange = { locked = it })
+                Text("加锁此笔记", style = MaterialTheme.typography.bodyLarge)
             }
 
             if (showTimePicker) {

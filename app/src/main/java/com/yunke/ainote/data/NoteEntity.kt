@@ -33,6 +33,8 @@ data class NoteEntity(
     val itemsJson: String? = null,
     /** 提醒触发时间戳（毫秒）；null 表示无提醒。 */
     val reminderAt: Long? = null,
+    /** 单条加锁：列表显示锁标，点开需验证（本轮先落字段与标识）。 */
+    val locked: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
     /** 软删除时间戳；null 表示未删除 */
