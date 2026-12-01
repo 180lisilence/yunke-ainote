@@ -31,6 +31,8 @@ data class NoteEntity(
     val encryptionSalt: String? = null,
     /** 形态子项 JSON 数组（清单/购物/计数/书签/时间线等）。 */
     val itemsJson: String? = null,
+    /** 提醒触发时间戳（毫秒）；null 表示无提醒。 */
+    val reminderAt: Long? = null,
     val createdAt: Long,
     val updatedAt: Long,
     /** 软删除时间戳；null 表示未删除 */

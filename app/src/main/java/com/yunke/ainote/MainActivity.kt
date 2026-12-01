@@ -23,13 +23,16 @@ import com.yunke.ainote.data.NoteEntity
 import com.yunke.ainote.settings.SettingsStore
 import com.yunke.ainote.ui.ChatScreen
 import com.yunke.ainote.ui.ChatViewModel
+import com.yunke.ainote.ui.FolderScreen
+import com.yunke.ainote.ui.LockGate
 import com.yunke.ainote.ui.NoteEditScreen
 import com.yunke.ainote.ui.NoteListScreen
 import com.yunke.ainote.ui.NoteViewModel
-import com.yunke.ainote.ui.PlaceholderScreen
 import com.yunke.ainote.ui.SettingsScreen
 import com.yunke.ainote.ui.TrashScreen
 import com.yunke.ainote.ui.nav.MainTab
+import com.yunke.ainote.update.UpdateViewModel
+import com.yunke.ainote.ui.theme.FontScale
 import com.yunke.ainote.ui.theme.ThemeMode
 import com.yunke.ainote.ui.theme.YunKeTheme
 import androidx.compose.material.icons.Icons
@@ -44,20 +47,29 @@ class MainActivity : ComponentActivity() {
 
     private val vm: NoteViewModel by viewModels()
     private val chatVm: ChatViewModel by viewModels()
+    private val updateVm: UpdateViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.yunke.ainote.widget.WidgetStore.refreshAsync(this)
         setContent {
             val store = remember { SettingsStore(baseContext) }
             var themeMode by rememberSaveable {
                 mutableStateOf(runCatching { ThemeMode.valueOf(store.themeMode) }.getOrDefault(ThemeMode.SYSTEM))
             }
-            YunKeTheme(mode = themeMode) {
+            var fontScale by rememberSaveable {
+                mutableStateOf(FontScale.fromName(store.fontScale))
+            }
+            YunKeTheme(mode = themeMode, fontScale = fontScale) {
                 var tab by remember { mutableStateOf(MainTab.Notes) }
                 var editingNew by remember { mutableStateOf(false) }
                 var editTarget by remember { mutableStateOf<NoteEntity?>(null) }
+                var openedFolder by remember { mutableStateOf<String?>(null) }
+                var unlocked by remember { mutableStateOf(!store.lockEnabled || store.lockPin.isBlank()) }
 
                 val notes by vm.notes.collectAsStateWithLifecycle()
+                val filteredNotes by vm.filteredNotes.collectAsStateWithLifecycle()
+                val folders by vm.folders.collectAsStateWithLifecycle()
                 val trash by vm.trash.collectAsStateWithLifecycle()
                 val chatMessages by chatVm.messages.collectAsStateWithLifecycle()
                 val modelState by chatVm.modelState.collectAsStateWithLifecycle()
@@ -70,6 +82,11 @@ class MainActivity : ComponentActivity() {
                 val builtinStatus by chatVm.builtinStatus.collectAsStateWithLifecycle()
                 val builtinProgress by chatVm.builtinProgress.collectAsStateWithLifecycle()
                 val lastError by chatVm.lastError.collectAsStateWithLifecycle()
+
+                if (!unlocked) {
+                    LockGate(expectedPin = store.lockPin, onUnlocked = { unlocked = true })
+                    return@YunKeTheme
+                }
 
                 Scaffold(
                     bottomBar = {
@@ -88,7 +105,12 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize().padding(padding)) {
                         when (tab) {
                             MainTab.Notes -> NoteListScreen(
-                                notes = notes,
+                                notes = if (openedFolder == null) notes else filteredNotes,
+                                folderName = folders.firstOrNull { it.id == openedFolder }?.name,
+                                onBackFromFolder = {
+                                    openedFolder = null
+                                    vm.setFolderFilter(null)
+                                },
                                 onNew = {
                                     editingNew = true
                                     editTarget = null
@@ -123,9 +145,17 @@ class MainActivity : ComponentActivity() {
                                 onSend = { chatVm.send(it) },
                             )
 
-                            MainTab.Folders -> PlaceholderScreen(
-                                title = "文件夹",
-                                subtitle = "文件夹层级与分类将在后续批次接入",
+                            MainTab.Folders -> FolderScreen(
+                                folders = folders,
+                                notes = notes,
+                                onCreate = { vm.createFolder(it) },
+                                onRename = { id, name -> vm.renameFolder(id, name) },
+                                onDelete = { vm.deleteFolder(it) },
+                                onOpenNotes = { folderId ->
+                                    openedFolder = folderId
+                                    vm.setFolderFilter(folderId)
+                                    tab = MainTab.Notes
+                                },
                             )
 
                             MainTab.Trash -> TrashScreen(
@@ -140,6 +170,13 @@ class MainActivity : ComponentActivity() {
                                     themeMode = it
                                     store.themeMode = it.name
                                 },
+                                fontScale = fontScale,
+                                onFontScaleChange = {
+                                    fontScale = it
+                                    store.fontScale = it.name
+                                },
+                                updateVm = updateVm,
+                                noteVm = vm,
                             )
                         }
                     }
@@ -156,16 +193,23 @@ class MainActivity : ComponentActivity() {
                     NoteEditScreen(
                         existing = note,
                         revisions = revs,
+                        folders = folders,
                         onBack = {
                             editingNew = false
                             editTarget = null
                         },
-                        onSave = { type, title, body, itemsJson, existing ->
-                            vm.saveTyped(type, title, body, itemsJson, existing)
+                        onSave = { type, title, body, itemsJson, folderId, reminderAt, existing ->
+                            val before = existing
+                            vm.saveTyped(type, title, body, itemsJson, folderId, reminderAt, existing)
+                            val noteId = before?.id ?: return@NoteEditScreen
+                            com.yunke.ainote.reminder.ReminderScheduler.schedule(
+                                this@MainActivity, noteId, title, reminderAt,
+                            )
                             editingNew = false
                             editTarget = null
                         },
                         onDelete = {
+                            com.yunke.ainote.reminder.ReminderScheduler.cancel(this@MainActivity, it)
                             vm.delete(it)
                             editingNew = false
                             editTarget = null

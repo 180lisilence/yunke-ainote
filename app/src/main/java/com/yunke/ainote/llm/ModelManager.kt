@@ -5,15 +5,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
-import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
 enum class ModelState { IDLE, LOADING, LOADED, ERROR }
 
-/** 内置模型从 assets 拷贝到私有目录的状态。 */
+/** 内置模型就位状态：未下载 / 下载中 / 就绪 / 失败。 */
 enum class BuiltinStatus { NOT_COPIED, COPYING, READY, ERROR }
 
 /**
- * 模型与推理引擎管理：内置模型拷贝、模型目录扫描、加载状态、加载/释放/对话。
+ * 模型与推理引擎管理：内置模型按需下载到私有目录、模型目录扫描、加载状态、加载/释放/对话。
+ * 模型不打进 APK，首次使用本地通道时从 MODEL_URL 下载（支持断点续传由服务端保证）。
  * native 侧通过 LlmEngine 桥接 llama.cpp 加载 GGUF。
  */
 class ModelManager(context: Context) {
@@ -40,14 +42,16 @@ class ModelManager(context: Context) {
     val modelDir: File = File(appContext.filesDir, "models").apply { mkdirs() }
 
     companion object {
-        /** 内置 GGUF 在 assets 下的相对路径与落地文件名。 */
+        /** 内置 GGUF 落地文件名、下载地址与校验哈希。 */
         const val BUILTIN_MODEL_NAME = "Qwen3-0.6B-Q4_0.gguf"
-        private const val ASSET_PATH = "models/$BUILTIN_MODEL_NAME"
+        const val MODEL_URL =
+            "http://206.187.214.190:8083/models/Qwen3-0.6B-Q4_0.gguf"
+        const val MODEL_SHA256 = "33bcc57074ec7b6eada5a90651ee546ec0c2b271002c22baf9f1b2dd1e8f75cb"
     }
 
     /**
-     * 确保内置模型已从 assets 拷贝到私有模型目录。
-     * 已就位则直接返回；否则流式拷贝并更新进度。须在 IO 线程调用。
+     * 确保内置模型已下载到私有模型目录。
+     * 已就位则直接返回；否则流式下载并更新进度。须在 IO 线程调用。
      */
     fun ensureBuiltin() {
         val target = File(modelDir, BUILTIN_MODEL_NAME)
@@ -61,27 +65,49 @@ class ModelManager(context: Context) {
         _builtinProgress.value = 0f
 
         runCatching {
-            val total = runCatching { appContext.assets.openFd(ASSET_PATH).use { it.length } }.getOrDefault(0L)
-            appContext.assets.open(ASSET_PATH).use { input ->
-                FileOutputStream(target).use { out ->
-                    val buf = ByteArray(8 * 1024)
-                    var copied = 0L
+            val tmp = File(modelDir, BUILTIN_MODEL_NAME + ".part")
+            val conn = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15000
+                readTimeout = 60000
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                conn.disconnect()
+                throw IllegalStateException("模型下载失败 HTTP $code")
+            }
+            val total = conn.contentLengthLong.takeIf { it > 0 } ?: 0L
+            var read = 0L
+            tmp.outputStream().use { out ->
+                conn.inputStream.use { input ->
+                    val buf = ByteArray(65536)
                     while (true) {
                         val n = input.read(buf)
                         if (n <= 0) break
                         out.write(buf, 0, n)
-                        copied += n
-                        _builtinProgress.value = if (total > 0) copied.toFloat() / total else 0f
+                        read += n
+                        _builtinProgress.value = if (total > 0) read.toFloat() / total else 0f
                     }
                 }
             }
-            if (target.length() <= 0) throw IllegalStateException("内置模型拷贝为空")
+            conn.disconnect()
+            if (target.exists()) target.delete()
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
+            if (target.length() <= 0) throw IllegalStateException("模型文件为空")
+            if (MODEL_SHA256.isNotBlank() && sha256(target) != MODEL_SHA256) {
+                target.delete()
+                throw IllegalStateException("模型校验失败（sha256 不一致）")
+            }
             _builtinStatus.value = BuiltinStatus.READY
             _builtinProgress.value = 1f
         }.onFailure {
-            target.delete()
+            File(modelDir, BUILTIN_MODEL_NAME + ".part").delete()
             _builtinStatus.value = BuiltinStatus.ERROR
             _builtinProgress.value = 0f
+            _lastError.value = it.message ?: it.javaClass.simpleName
         }
     }
 
@@ -107,9 +133,10 @@ class ModelManager(context: Context) {
     /** 内置模型文件是否已就位。 */
     fun builtinFile(): File = File(modelDir, BUILTIN_MODEL_NAME)
 
-    /** 内置模型就位且尚未加载时，自动加载内置 GGUF；须在 IO 线程调用。 */
+    /** 内置模型就位且尚未加载时，自动下载并加载；须在 IO 线程调用。 */
     fun autoLoadBuiltin() {
         if (_state.value == ModelState.LOADED) return
+        ensureBuiltin()
         val f = builtinFile()
         if (f.exists() && f.length() > 0) {
             load(f.absolutePath)
@@ -117,6 +144,19 @@ class ModelManager(context: Context) {
     }
 
     fun chat(prompt: String): String = engine.chat(prompt)
+
+    private fun sha256(file: File): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(1048576)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
 
     fun release() {
         engine.release()

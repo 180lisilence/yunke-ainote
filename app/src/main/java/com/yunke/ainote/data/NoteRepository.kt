@@ -1,6 +1,7 @@
 package com.yunke.ainote.data
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import java.util.UUID
 
 class NoteRepository(private val dao: NoteDao) {
@@ -8,6 +9,8 @@ class NoteRepository(private val dao: NoteDao) {
     val notes: Flow<List<NoteEntity>> = dao.observeActive()
     val trash: Flow<List<NoteEntity>> = dao.observeTrash()
     val folders: Flow<List<FolderEntity>> = dao.observeFolders()
+
+    fun notesInFolder(folderId: String?): Flow<List<NoteEntity>> = dao.observeInFolder(folderId)
 
     suspend fun getById(id: String): NoteEntity? = dao.getById(id)
 
@@ -47,12 +50,14 @@ class NoteRepository(private val dao: NoteDao) {
         }
     }
 
-    /** 按内容形态保存：类型 + 标题 + 正文 + 子项 JSON。 */
+    /** 按内容形态保存：类型 + 标题 + 正文 + 子项 JSON + 归属文件夹 + 提醒时间。 */
     suspend fun saveTyped(
         type: String,
         title: String,
         body: String,
         itemsJson: String?,
+        folderId: String?,
+        reminderAt: Long?,
         existing: NoteEntity?,
     ) {
         val now = System.currentTimeMillis()
@@ -65,6 +70,8 @@ class NoteRepository(private val dao: NoteDao) {
                     title = safeTitle,
                     type = type,
                     itemsJson = itemsJson,
+                    folderId = folderId,
+                    reminderAt = reminderAt,
                     source = "text",
                     createdAt = now,
                     updatedAt = now,
@@ -88,11 +95,43 @@ class NoteRepository(private val dao: NoteDao) {
                     title = safeTitle,
                     type = type,
                     itemsJson = itemsJson,
+                    folderId = folderId ?: existing.folderId,
+                    reminderAt = reminderAt,
                     updatedAt = now,
                 ),
             )
         }
     }
+
+    suspend fun createFolder(name: String, parentId: String? = null): String {
+        val now = System.currentTimeMillis()
+        val folder = FolderEntity(
+            id = UUID.randomUUID().toString(),
+            name = name.trim().ifBlank { "未命名文件夹" },
+            parentId = parentId,
+            createdAt = now,
+            updatedAt = now,
+        )
+        dao.upsertFolder(folder)
+        return folder.id
+    }
+
+    suspend fun renameFolder(id: String, name: String) {
+        val f = dao.getFolder(id) ?: return
+        dao.upsertFolder(f.copy(name = name.trim().ifBlank { f.name }, updatedAt = System.currentTimeMillis()))
+    }
+
+    /** 删除文件夹：其内笔记移出到未分类（不删笔记）。 */
+    suspend fun deleteFolder(id: String) {
+        val now = System.currentTimeMillis()
+        dao.detachNotes(id, now)
+        dao.deleteFolder(id)
+    }
+
+    suspend fun countNotesInFolder(folderId: String): Int = dao.countNotesInFolder(folderId)
+
+    suspend fun moveToFolder(noteId: String, folderId: String?) =
+        dao.moveToFolder(noteId, folderId, System.currentTimeMillis())
 
     private fun String.lineFirstOrNull(): String? =
         this.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(20)?.ifBlank { null }
@@ -143,4 +182,33 @@ class NoteRepository(private val dao: NoteDao) {
         dao.setPinned(note.id, !note.isPinned, System.currentTimeMillis())
 
     fun revisions(noteId: String): Flow<List<RevisionEntity>> = dao.revisionsForNote(noteId)
+
+    /** 导出全量数据（笔记/文件夹/修订/对话）。 */
+    suspend fun exportAll(): BackupData {
+        return BackupData(
+            notes = dao.exportAll(),
+            folders = foldersList(),
+            revisions = dao.exportRevisions(),
+            chatMessages = dao.exportChatMessages(),
+        )
+    }
+
+    private suspend fun foldersList(): List<FolderEntity> =
+        dao.exportFolders()
+
+    /** 导入备份：按文件夹→笔记→修订→对话顺序回填，冲突以覆盖为准。 */
+    suspend fun importBackup(data: BackupData) {
+        data.folders.forEach { dao.upsertFolder(it) }
+        data.notes.forEach { dao.upsert(it) }
+        data.revisions.forEach { dao.importRevision(it) }
+        data.chatMessages.forEach { dao.upsertChatMessage(it) }
+    }
 }
+
+/** 备份数据包，序列化为 JSON 落盘。 */
+data class BackupData(
+    val notes: List<NoteEntity>,
+    val folders: List<FolderEntity>,
+    val revisions: List<RevisionEntity>,
+    val chatMessages: List<ChatMessageEntity>,
+)

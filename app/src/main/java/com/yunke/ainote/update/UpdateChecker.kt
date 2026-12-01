@@ -1,0 +1,167 @@
+package com.yunke.ainote.update
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.core.content.FileProvider
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+/** 服务端版本清单条目，字段名与更新器清单严格一致。 */
+data class UpdateInfo(
+    val versionCode: Int,
+    val versionName: String,
+    val url: String,
+    val size: Long,
+    val sha256: String,
+    val notes: String,
+    val force: Boolean,
+)
+
+/**
+ * 统一更新器接入：拉取清单 JSON，比对本地 versionCode，
+ * 下载 APK 后拉起系统安装器（Android 不做静默安装）。
+ */
+class UpdateChecker(private val context: Context) {
+
+    /** 本应用在统一商城的编号与包名，清单由更新器扫描后写入 manifest。 */
+    companion object {
+        const val APP_NO = 2
+        const val PACKAGE = "com.yunke.ainote"
+
+        /** 统一商城总清单（扫描器 60 秒内自动跟上新包）。 */
+        private const val MANIFEST_URL =
+            "http://206.187.214.190:8000/updater/manifest.json"
+    }
+
+    /** 拉取清单并返回比本地更新的条目；无更新或失败返回 null。 */
+    fun check(): UpdateInfo? {
+        val localCode = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()
+        }.getOrDefault(0)
+
+        val conn = (URL(MANIFEST_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12000
+            readTimeout = 15000
+            setRequestProperty("Accept", "application/json")
+        }
+        val text = try {
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            conn.disconnect()
+            if (code !in 200..299) return null
+            body
+        } catch (_: Exception) {
+            conn.disconnect()
+            return null
+        }
+
+        val root = runCatching { JSONObject(text) }.getOrNull() ?: return null
+        val apps = root.optJSONArray("apps") ?: return null
+        var target: JSONObject? = null
+        for (i in 0 until apps.length()) {
+            val item = apps.optJSONObject(i) ?: continue
+            if (item.optString("packageName") == PACKAGE || item.optString("id") == PACKAGE) {
+                target = item
+                break
+            }
+        }
+        val obj = target ?: return null
+
+        val remoteCode = obj.optInt("versionCode", 0)
+        if (remoteCode <= localCode) return null
+
+        return UpdateInfo(
+            versionCode = remoteCode,
+            versionName = obj.optString("versionName", ""),
+            url = obj.optString("url", ""),
+            size = obj.optLong("size", 0L),
+            sha256 = obj.optString("sha256", "").lowercase(),
+            notes = obj.optString("notes", ""),
+            force = obj.optBoolean("force", false),
+        )
+    }
+
+    /** 下载 APK 到应用私有缓存，返回文件；失败抛异常。支持断点续传由服务端保证。 */
+    fun download(info: UpdateInfo, onProgress: (Int) -> Unit): File {
+        if (info.url.isBlank()) throw IllegalStateException("清单缺少下载地址")
+        val outDir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val out = File(outDir, "ainote-${info.versionCode}-${info.versionName}.apk")
+        val tmp = File(outDir, out.name + ".part")
+
+        val conn = (URL(info.url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15000
+            readTimeout = 60000
+        }
+        val code = conn.responseCode
+        if (code !in 200..299) {
+            conn.disconnect()
+            throw IllegalStateException("下载失败 HTTP $code")
+        }
+        val total = conn.contentLengthLong.takeIf { it > 0 } ?: info.size
+        var read = 0L
+        tmp.outputStream().use { os ->
+            conn.inputStream.use { input ->
+                val buf = ByteArray(65536)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    os.write(buf, 0, n)
+                    read += n
+                    if (total > 0) onProgress((read * 100 / total).toInt().coerceIn(0, 100))
+                }
+            }
+        }
+        conn.disconnect()
+
+        if (info.sha256.isNotBlank()) {
+            val actual = sha256(tmp)
+            if (actual != info.sha256) {
+                tmp.delete()
+                throw IllegalStateException("安装包校验失败（sha256 不一致）")
+            }
+        }
+        if (out.exists()) out.delete()
+        if (!tmp.renameTo(out)) {
+            tmp.copyTo(out, overwrite = true)
+            tmp.delete()
+        }
+        onProgress(100)
+        return out
+    }
+
+    /** 拉起系统安装器；不做静默安装。 */
+    fun install(apk: File) {
+        val uri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
+        } else {
+            Uri.fromFile(apk)
+        }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(intent)
+    }
+
+    private fun sha256(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(1048576)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+}

@@ -1,0 +1,71 @@
+package com.yunke.ainote.update
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import java.io.File
+
+/**
+ * 全局更新状态：供设置页与启动后检查读取。
+ * 下载在后台协程完成，完成后由界面拉起安装器。
+ */
+class UpdateViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val checker = UpdateChecker(app)
+
+    sealed interface UiState {
+        data object Idle : UiState
+        data object Checking : UiState
+        data class Available(val info: UpdateInfo) : UiState
+        data class Downloading(val progress: Int) : UiState
+        data class Ready(val info: UpdateInfo, val apk: File) : UiState
+        data class Failed(val message: String) : UiState
+    }
+
+    private val _state = MutableStateFlow<UiState>(UiState.Idle)
+    val state: StateFlow<UiState> = _state
+
+    /** 进入设置页或启动后调用；重复点击手动检查。 */
+    fun check(manual: Boolean = false) {
+        if (_state.value is UiState.Checking || _state.value is UiState.Downloading) return
+        _state.value = UiState.Checking
+        viewModelScope.launch(Dispatchers.IO) {
+            val info = runCatching { checker.check() }.getOrNull()
+            when {
+                info != null -> _state.value = UiState.Available(info)
+                manual -> _state.value = UiState.Failed("当前已是最新版本")
+                else -> _state.value = UiState.Idle
+            }
+        }
+    }
+
+    fun download() {
+        val avail = (_state.value as? UiState.Available) ?: return
+        _state.value = UiState.Downloading(0)
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                checker.download(avail.info) { p ->
+                    _state.value = UiState.Downloading(p)
+                }
+            }.onSuccess { apk ->
+                _state.value = UiState.Ready(avail.info, apk)
+            }.onFailure { e ->
+                _state.value = UiState.Failed(e.message ?: "下载失败")
+            }
+        }
+    }
+
+    fun install() {
+        val ready = (_state.value as? UiState.Ready) ?: return
+        checker.install(ready.apk)
+    }
+
+    fun dismiss() {
+        _state.value = UiState.Idle
+    }
+}
+

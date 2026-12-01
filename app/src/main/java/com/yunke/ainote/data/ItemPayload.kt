@@ -6,11 +6,13 @@ import java.util.UUID
 
 /**
  * 通用形态子项。不同内容形态复用同一结构：
- * - LIST/SHOPPING：text=条目，extra=品牌/价格，done=勾选
+ * - LIST/SHOPPING/BOARD/WORKFLOW：text=条目，extra=列/备注，done=勾选
  * - COUNTER：text=标签，extra=数值文本
- * - LINKLIST：text=标题，extra=URL
+ * - HABIT：text=习惯，extra=频次/周期，done=今日打卡
+ * - LINKLIST/MAP：text=标题，extra=URL/地址
  * - TIMELINE：text=备注，extra=日期 小时:分钟
  * - SNIPPETS：extra=语言
+ * - NOTEBOOK/CALC：text=分节/算式，extra=补充说明
  */
 data class ItemPayload(
     val id: String = UUID.randomUUID().toString(),

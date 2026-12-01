@@ -70,6 +70,21 @@ class SettingsStore(context: Context) {
         get() = sp.getString(KEY_THEME, "SYSTEM") ?: "SYSTEM"
         set(value) = sp.edit().putString(KEY_THEME, value).apply()
 
+    /** 字体档位：SMALL/DEFAULT/LARGE/EXTRA。 */
+    var fontScale: String
+        get() = sp.getString(KEY_FONT, "DEFAULT") ?: "DEFAULT"
+        set(value) = sp.edit().putString(KEY_FONT, value).apply()
+
+    /** 应用锁是否开启。 */
+    var lockEnabled: Boolean
+        get() = sp.getBoolean(KEY_LOCK_ENABLED, false)
+        set(value) = sp.edit().putBoolean(KEY_LOCK_ENABLED, value).apply()
+
+    /** 应用锁密码（本地明文占位，后续可升级哈希/生物识别）。 */
+    var lockPin: String
+        get() = sp.getString(KEY_LOCK_PIN, "") ?: ""
+        set(value) = sp.edit().putString(KEY_LOCK_PIN, value).apply()
+
     private companion object {
         const val KEY_CHANNEL = "channel"
         const val KEY_BASE = "remote_base"
@@ -82,5 +97,8 @@ class SettingsStore(context: Context) {
         const val KEY_PRESET = "param_preset"
         const val KEY_CUSTOM_PROMPT = "param_custom_prompt"
         const val KEY_THEME = "theme_mode"
+        const val KEY_FONT = "font_scale"
+        const val KEY_LOCK_ENABLED = "lock_enabled"
+        const val KEY_LOCK_PIN = "lock_pin"
     }
 }

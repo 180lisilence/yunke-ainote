@@ -223,7 +223,7 @@ private fun LocalModelBar(
             BuiltinStatus.COPYING -> {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        "内置模型解压中 ${(builtinProgress * 100).toInt()}%",
+                        "内置模型下载中 ${(builtinProgress * 100).toInt()}%",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     LinearProgressIndicator(
@@ -234,7 +234,7 @@ private fun LocalModelBar(
             }
 
             BuiltinStatus.ERROR -> Text(
-                "内置模型就位失败，请返回重进",
+                "模型下载失败，请切换到云端或稍后重试",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )

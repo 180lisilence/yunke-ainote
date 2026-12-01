@@ -26,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,6 +50,8 @@ import java.util.Locale
 @Composable
 fun NoteListScreen(
     notes: List<NoteEntity>,
+    folderName: String? = null,
+    onBackFromFolder: (() -> Unit)? = null,
     onNew: () -> Unit,
     onOpen: (NoteEntity) -> Unit,
     onDelete: (String) -> Unit,
@@ -60,28 +63,22 @@ fun NoteListScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("云笺") },
-                actions = {
-                    TextButton(onClick = onOpenChat) { Text("AI 对话") }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(end = 12.dp),
-                    ) {
-                        Image(
-                            painter = painterResource(R.mipmap.ic_launcher),
-                            contentDescription = "云客出品",
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            "云客出品",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-            )
+            if (folderName != null && onBackFromFolder != null) {
+                TopAppBar(
+                    title = { Text(folderName) },
+                    navigationIcon = {
+                        IconButton(onClick = { onBackFromFolder?.invoke() }) {
+                            Icon(Icons.Outlined.ArrowBack, contentDescription = "返回")
+                        }
+                    },
+                    actions = { TopActions(onOpenChat) },
+                )
+            } else {
+                TopAppBar(
+                    title = { Text("云笺") },
+                    actions = { TopActions(onOpenChat) },
+                )
+            }
         },
         floatingActionButton = {
             FloatingActionButton(onClick = onNew) {
@@ -152,8 +149,28 @@ fun NoteListScreen(
     }
 }
 
-private fun matchesQuery(note: NoteEntity, q: String): Boolean {
-    if (q.isEmpty()) return true
+@Composable
+private fun TopActions(onOpenChat: () -> Unit) {
+    TextButton(onClick = onOpenChat) { Text("AI 对话") }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.padding(end = 12.dp),
+    ) {
+        Image(
+            painter = painterResource(R.mipmap.ic_launcher),
+            contentDescription = "云客出品",
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            "云客出品",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun matchesQuery(note: NoteEntity, q: String): Boolean {    if (q.isEmpty()) return true
     val haystack = listOfNotNull(
         note.title, note.rawText, note.cleanedText, note.tags,
         note.people, note.places, note.mood, note.todo,
@@ -172,9 +189,11 @@ private fun noteSubtitle(note: NoteEntity): String {
     if (items.isEmpty()) return note.rawText
     return when (NoteType.fromKey(note.type)) {
         NoteType.COUNTER -> items.joinToString("、") { "${it.text} ${it.extra ?: 0}" }
-        NoteType.LINKLIST -> items.joinToString("、") { it.text.ifBlank { it.extra ?: "" } }
-        NoteType.PASSWORD, NoteType.NAMES, NoteType.TIMELINE, NoteType.NOTEBOOK ->
+        NoteType.LINKLIST, NoteType.MAP -> items.joinToString("、") { it.text.ifBlank { it.extra ?: "" } }
+        NoteType.PASSWORD, NoteType.NAMES, NoteType.TIMELINE, NoteType.NOTEBOOK,
+        NoteType.BOARD, NoteType.WORKFLOW, NoteType.CALC ->
             items.joinToString("、") { "${it.text} ${it.extra ?: ""}".trim() }
+        NoteType.HABIT -> items.joinToString("、") { "${it.text}${if (it.done) " ✓" else ""}".trim() }
         else -> {
             val done = items.count { it.done }
             val first = items.firstOrNull()?.text.orEmpty()

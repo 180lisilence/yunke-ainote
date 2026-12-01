@@ -3,8 +3,8 @@ package com.yunke.ainote.llm
 /**
  * 端侧大模型推理桥。
  *
- * M2 骨架：native 侧为占位实现，仅验证 JNI/NDK 链路；
- * 后续替换为 llama.cpp 真实加载与采样。
+ * JNI 对接 cpp/llm_jni.cpp：加载 GGUF、组装模板、分词解码、
+ * 采样生成与释放；native 实现为 llama.cpp 真实链路（非占位）。
  */
 class LlmEngine {
 

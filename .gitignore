@@ -1,24 +1,17 @@
 # 构建产物
 build/
 app/build/
-.gradle/
 app/.cxx/
-.cxx/
+.gradle/
+*.apk
+*.aab
 
-# 本机 SDK / NDK 路径（不入库）
+# 本地配置（含 SDK 路径/密钥，不入库）
 local.properties
 
-# IDE
-.idea/
-*.iml
-*.ipr
-*.iws
-
-# 内置模型权重（第三方 Apache-2.0，体积过大不入库；放置方式见 README）
-app/src/main/assets/models/*.gguf
-
-# 第三方推理引擎源码（外部依赖 llama.cpp v1.0.0，集成方式见 README）
+# 大体积第三方依赖与模型（不入库，随仓库单独获取）
 third_party/
+models/
 
-# 临时日志
-build-log.txt
+# 日志
+*.log
