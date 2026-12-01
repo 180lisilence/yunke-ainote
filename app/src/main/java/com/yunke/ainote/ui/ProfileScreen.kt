@@ -20,7 +20,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.Chat
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +60,7 @@ fun ProfileScreen(
                 Column {
                     Text("本地用户", style = MaterialTheme.typography.titleLarge)
                     Text("离线 AI 笔记本", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("云客出品", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
@@ -93,7 +98,7 @@ fun ProfileScreen(
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Secondary.entries.forEach { item ->
-                        EntryRow(item.label) { onOpenSecondary(item) }
+                        EntryRow(item) { onOpenSecondary(item) }
                     }
                 }
             }
@@ -113,13 +118,26 @@ private fun StatColumn(label: String, value: String, unit: String) {
 }
 
 @Composable
-private fun EntryRow(label: String, onClick: () -> Unit) {
+private fun EntryRow(item: Secondary, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).clickable { onClick() },
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Icon(
+            iconFor(item),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp),
+        )
+        Text(item.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Icon(Icons.Outlined.ArrowForward, contentDescription = "进入", tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+private fun iconFor(item: Secondary) = when (item) {
+    Secondary.Chat -> Icons.Outlined.Chat
+    Secondary.Folders -> Icons.Outlined.Folder
+    Secondary.Trash -> Icons.Outlined.DeleteOutline
+    Secondary.Settings -> Icons.Outlined.Settings
 }

@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.UnfoldMore
@@ -91,7 +92,19 @@ fun NoteListScreen(
                 )
             } else {
                 TopAppBar(
-                    title = { Text("云笺") },
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Image(
+                                painter = painterResource(R.mipmap.ic_launcher),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                            )
+                            Text("云笺", style = MaterialTheme.typography.titleLarge)
+                        }
+                    },
                     actions = { TopActions(onOpenChat, onSort = { showSort = true }) },
                 )
             }
@@ -216,25 +229,11 @@ private fun SortDialog(current: SortMode, onPick: (SortMode) -> Unit, onDismiss:
 
 @Composable
 private fun TopActions(onOpenChat: () -> Unit, onSort: () -> Unit) {
-    TextButton(onClick = onOpenChat) { Text("AI 对话") }
+    IconButton(onClick = onOpenChat) {
+        Icon(Icons.Outlined.Chat, contentDescription = "AI 对话")
+    }
     IconButton(onClick = onSort) {
         Icon(Icons.Outlined.UnfoldMore, contentDescription = "排序")
-    }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.padding(end = 12.dp),
-    ) {
-        Image(
-            painter = painterResource(R.mipmap.ic_launcher),
-            contentDescription = "云客出品",
-            modifier = Modifier.size(20.dp),
-        )
-        Text(
-            "云客出品",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
