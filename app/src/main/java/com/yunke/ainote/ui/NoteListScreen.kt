@@ -135,7 +135,13 @@ fun NoteListScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Text(noteTitle(note), style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            noteTitle(note),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
                                         if (note.locked) {
                                             Icon(
                                                 Icons.Outlined.Lock,
@@ -257,6 +263,7 @@ internal fun noteTitle(note: NoteEntity): String {
 }
 
 private fun noteSubtitle(note: NoteEntity): String {
+    if (NoteType.fromKey(note.type) == NoteType.NOTE) return note.rawText
     val items = note.itemsJson.toItems()
     if (items.isEmpty()) return note.rawText
     return when (NoteType.fromKey(note.type)) {

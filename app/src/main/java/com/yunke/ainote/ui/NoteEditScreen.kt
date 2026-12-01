@@ -112,7 +112,7 @@ fun NoteEditScreen(
                     label = { Text("内容形态") },
                 )
                 DropdownMenu(expanded = typeMenuOpen, onDismissRequest = { typeMenuOpen = false }) {
-                    itemTypes.forEach { t ->
+                    allTypes.forEach { t ->
                         DropdownMenuItem(
                             text = { Text(t.label) },
                             onClick = { type = t; typeMenuOpen = false },
@@ -396,8 +396,9 @@ private fun ItemRow(
     }
 }
 
+private val allTypes = NoteType.entries
+
 private val itemTypes = listOf(
-    NoteType.NOTE,
     NoteType.LIST,
     NoteType.SHOPPING,
     NoteType.BOARD,
