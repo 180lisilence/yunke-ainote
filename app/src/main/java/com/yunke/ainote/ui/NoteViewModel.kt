@@ -62,8 +62,8 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.save(rawText, existing) }
     }
 
-    fun saveTyped(type: String, title: String, body: String, itemsJson: String?, folderId: String?, reminderAt: Long?, existing: NoteEntity?) {
-        viewModelScope.launch { repository.saveTyped(type, title, body, itemsJson, folderId, reminderAt, existing) }
+    fun saveTyped(type: String, title: String, body: String, itemsJson: String?, folderId: String?, reminderAt: Long?, existing: NoteEntity?, onSaved: (String) -> Unit) {
+        viewModelScope.launch { onSaved(repository.saveTyped(type, title, body, itemsJson, folderId, reminderAt, existing)) }
     }
 
     fun createFolder(name: String, parentId: String? = null) {

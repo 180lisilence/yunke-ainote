@@ -59,13 +59,14 @@ class NoteRepository(private val dao: NoteDao) {
         folderId: String?,
         reminderAt: Long?,
         existing: NoteEntity?,
-    ) {
+    ): String {
         val now = System.currentTimeMillis()
         val safeTitle = title.ifBlank { body.lineFirstOrNull() ?: "无标题" }
         if (existing == null) {
+            val noteId = UUID.randomUUID().toString()
             dao.upsert(
                 NoteEntity(
-                    id = UUID.randomUUID().toString(),
+                    id = noteId,
                     rawText = body,
                     title = safeTitle,
                     type = type,
@@ -77,6 +78,7 @@ class NoteRepository(private val dao: NoteDao) {
                     updatedAt = now,
                 ),
             )
+            return noteId
         } else {
             if (existing.rawText != body) {
                 dao.insertRevision(
@@ -100,6 +102,7 @@ class NoteRepository(private val dao: NoteDao) {
                     updatedAt = now,
                 ),
             )
+            return existing.id
         }
     }
 

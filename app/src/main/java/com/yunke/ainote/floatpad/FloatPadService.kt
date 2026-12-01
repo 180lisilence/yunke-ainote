@@ -1,5 +1,8 @@
 package com.yunke.ainote.floatpad
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -23,6 +26,9 @@ class FloatPadService : Service() {
     private var overlayView: View? = null
 
     companion object {
+        private const val CHANNEL_ID = "ainote_float_pad"
+        private const val NOTIF_ID = 2001
+
         fun start(ctx: Context) {
             val intent = Intent(ctx, FloatPadService::class.java)
             ctx.startForegroundService(intent)
@@ -35,8 +41,37 @@ class FloatPadService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+                nm.createNotificationChannel(
+                    NotificationChannel(CHANNEL_ID, "速记窗", NotificationManager.IMPORTANCE_LOW)
+                )
+            }
+        }
+    }
+
+    private fun foregroundNotification(): Notification {
+        ensureChannel()
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        return builder
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("云笺速记窗")
+            .setContentText("速记窗正在运行")
+            .setPriority(Notification.PRIORITY_LOW)
+            .setOngoing(true)
+            .build()
+    }
+
     override fun onCreate() {
         super.onCreate()
+        startForeground(NOTIF_ID, foregroundNotification())
         val root = android.widget.FrameLayout(this)
         val container = LayoutInflater.from(this).inflate(R.layout.float_pad, root, false)
         overlayView = container

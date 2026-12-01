@@ -199,14 +199,13 @@ class MainActivity : ComponentActivity() {
                             editTarget = null
                         },
                         onSave = { type, title, body, itemsJson, folderId, reminderAt, existing ->
-                            val before = existing
-                            vm.saveTyped(type, title, body, itemsJson, folderId, reminderAt, existing)
-                            val noteId = before?.id ?: return@NoteEditScreen
-                            com.yunke.ainote.reminder.ReminderScheduler.schedule(
-                                this@MainActivity, noteId, title, reminderAt,
-                            )
-                            editingNew = false
-                            editTarget = null
+                            vm.saveTyped(type, title, body, itemsJson, folderId, reminderAt, existing) { noteId ->
+                                com.yunke.ainote.reminder.ReminderScheduler.schedule(
+                                    this@MainActivity, noteId, title, reminderAt,
+                                )
+                                editingNew = false
+                                editTarget = null
+                            }
                         },
                         onDelete = {
                             com.yunke.ainote.reminder.ReminderScheduler.cancel(this@MainActivity, it)
