@@ -3,6 +3,7 @@ package com.yunke.ainote.llm
 import android.content.Context
 import android.os.StatFs
 import com.yunke.ainote.log.AppLog
+import com.yunke.ainote.settings.SettingsStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,13 +18,14 @@ enum class BuiltinStatus { NOT_COPIED, COPYING, READY, ERROR }
 
 /**
  * 模型与推理引擎管理：内置模型按需下载到私有目录、模型目录扫描、加载状态、加载/释放/对话。
- * 模型不打进 APK，首次使用本地通道时从 MODEL_URL 下载（支持断点续传由服务端保证）。
+ * 模型不打进 APK，首次使用本地通道时从内置/可配置端点列表下载（支持断点续传由服务端保证）。
  * native 侧通过 LlmEngine 桥接 llama.cpp 加载 GGUF。
  */
 class ModelManager(context: Context) {
 
     private val appContext = context.applicationContext
     private val engine = LlmEngine()
+    private val store = SettingsStore(appContext)
 
     private val _state = MutableStateFlow(ModelState.IDLE)
     val state: StateFlow<ModelState> = _state.asStateFlow()
@@ -46,8 +48,6 @@ class ModelManager(context: Context) {
     companion object {
         /** 内置 GGUF 落地文件名、下载地址与校验哈希。 */
         const val BUILTIN_MODEL_NAME = "Qwen3-0.6B-Q4_0.gguf"
-        const val MODEL_URL =
-            "https://lizyi.asia:8443/updater/models/Qwen3-0.6B-Q4_0.gguf"
         const val MODEL_SHA256 = "33bcc57074ec7b6eada5a90651ee546ec0c2b271002c22baf9f1b2dd1e8f75cb"
         /** 下载前预留的最低可用空间（字节）。 */
         private const val MIN_FREE_BYTES = 300L * 1024 * 1024
@@ -77,31 +77,16 @@ class ModelManager(context: Context) {
                 throw IllegalStateException("存储空间不足，请清理后重试")
             }
             val tmp = File(modelDir, BUILTIN_MODEL_NAME + ".part")
-            val conn = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 15000
-                readTimeout = 60000
+            var lastErr: Throwable? = null
+            var downloaded = false
+            for (url in store.modelUrls()) {
+                if (downloaded) continue
+                tmp.delete()
+                runCatching { downloadModelFrom(url, tmp) }
+                    .onFailure { lastErr = it; tmp.delete(); AppLog.e("Model", "模型端点失败：$url", it) }
+                    .onSuccess { downloaded = true }
             }
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                conn.disconnect()
-                throw IllegalStateException("模型下载失败 HTTP $code")
-            }
-            val total = conn.contentLengthLong.takeIf { it > 0 } ?: 0L
-            var read = 0L
-            tmp.outputStream().use { out ->
-                conn.inputStream.use { input ->
-                    val buf = ByteArray(65536)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        out.write(buf, 0, n)
-                        read += n
-                        _builtinProgress.value = if (total > 0) read.toFloat() / total else 0f
-                    }
-                }
-            }
-            conn.disconnect()
+            if (!downloaded) throw lastErr ?: IllegalStateException("模型下载失败")
             if (target.exists()) target.delete()
             if (!tmp.renameTo(target)) {
                 tmp.copyTo(target, overwrite = true)
@@ -121,6 +106,35 @@ class ModelManager(context: Context) {
             _builtinProgress.value = 0f
             _lastError.value = ERR_DOWNLOAD
         }
+    }
+
+    /** 从单个端点把模型读到临时文件；失败抛异常，由调用方换下一个端点兜底。 */
+    private fun downloadModelFrom(url: String, tmp: File) {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15000
+            readTimeout = 60000
+        }
+        val code = conn.responseCode
+        if (code !in 200..299) {
+            conn.disconnect()
+            throw IllegalStateException("模型下载失败 HTTP $code")
+        }
+        val total = conn.contentLengthLong.takeIf { it > 0 } ?: 0L
+        var read = 0L
+        tmp.outputStream().use { out ->
+            conn.inputStream.use { input ->
+                val buf = ByteArray(65536)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    out.write(buf, 0, n)
+                    read += n
+                    _builtinProgress.value = if (total > 0) read.toFloat() / total else 0f
+                }
+            }
+        }
+        conn.disconnect()
     }
 
     fun listModels(): List<File> =

@@ -4,7 +4,7 @@
 
 - **在线展示页**：<https://180lisilence.github.io/yunke-ainote/>
 - **包名**：`com.yunke.ainote`
-- **版本**：versionCode 12 / versionName 0.6.6
+- **版本**：versionCode 13 / versionName 0.6.7
 - **平台**：Android，ABI arm64-v8a / x86_64，minSdk 24 / compileSdk 34 / targetSdk 34
 
 ## 功能亮点
@@ -35,7 +35,7 @@
 
 - **备份导入导出**：全量数据（笔记 / 文件夹 / 修订 / 对话）序列化为 JSON 落盘；导入按文件夹→笔记→修订→对话回填，同 id 冲突时保留 `updatedAt` 较新的一条。
 - **文档附件**：SAF 选件入应用私有目录 `files/attachments/`，附件元数据入库；文档页列表 / 打开 / 删除。
-- **应用内更新**：拉取更新清单比对 versionCode，下载 APK 后校验 SHA-256 与签名一致性，再拉起系统安装器。
+- **应用内更新**：拉取更新清单比对 versionCode，下载 APK 后校验 SHA-256 与签名一致性，再拉起系统安装器；清单与模型下载端点支持多镜像依次兜底，可在设置内覆盖自定义端点（留空回退内置默认）。
 - **运行日志**：内置运行日志页，异常文案脱敏后落本地日志。
 - **外观**：主题模式（浅色 / 深色 / 跟随系统）与字体大小适配。
 - **同步开关（预留）**：自动同步、无 WLAN 时使用数据网络两项开关已持久化到本机设置，云端传输链路尚未接入。
@@ -57,7 +57,7 @@ app/src/main/
 │   ├── data/       Room 实体 / DAO / Repository / 数据类型（含附件 Attachment*）
 │   ├── llm/        LlmEngine（JNI 桥）、ModelManager（模型状态 / 内置拷贝 / 加载）
 │   ├── remote/     RemoteChatClient（云端非流式 + SSE 流式）
-│   ├── settings/   ChatParams / Presets / SettingsStore / UsageStore / PinHasher / 通道枚举
+│   ├── settings/   ChatParams / Presets / SettingsStore / Endpoints / UsageStore / PinHasher / 通道枚举
 │   ├── ui/         Compose 屏幕、ViewModel、消息模型、主题、导航
 │   ├── floatpad/   悬浮速记窗前台服务
 │   ├── reminder/   提醒调度器与闹钟接收器

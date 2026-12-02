@@ -123,6 +123,32 @@ class SettingsStore(context: Context) {
         get() = sp.getBoolean(KEY_AUTO_SYNC, true)
         set(value) = sp.edit().putBoolean(KEY_AUTO_SYNC, value).apply()
 
+    /** 自定义更新清单端点（留空则用内置默认 + 镜像列表）。 */
+    var customManifestUrl: String
+        get() = sp.getString(KEY_CUSTOM_MANIFEST, "") ?: ""
+        set(value) = sp.edit().putString(KEY_CUSTOM_MANIFEST, value.trim()).apply()
+
+    /** 自定义模型下载端点（留空则用内置默认 + 镜像列表）。 */
+    var customModelUrl: String
+        get() = sp.getString(KEY_CUSTOM_MODEL, "") ?: ""
+        set(value) = sp.edit().putString(KEY_CUSTOM_MODEL, value.trim()).apply()
+
+    /** 更新清单端点兜底顺序：自定义优先，其次默认主站与备用镜像；去重。 */
+    fun manifestUrls(): List<String> =
+        buildList {
+            customManifestUrl.takeIf { it.isNotBlank() }?.let { add(it) }
+            add(Endpoints.DEFAULT_MANIFEST_URL)
+            addAll(Endpoints.MANIFEST_MIRRORS)
+        }.distinct()
+
+    /** 模型下载端点兜底顺序：自定义优先，其次默认主站与备用镜像；去重。 */
+    fun modelUrls(): List<String> =
+        buildList {
+            customModelUrl.takeIf { it.isNotBlank() }?.let { add(it) }
+            add(Endpoints.DEFAULT_MODEL_URL)
+            addAll(Endpoints.MODEL_MIRRORS)
+        }.distinct()
+
     /** 使用数据网络同步（本地占位开关）。 */
     var syncOnCellular: Boolean
         get() = sp.getBoolean(KEY_SYNC_CELL, false)
@@ -147,5 +173,7 @@ class SettingsStore(context: Context) {
         const val KEY_SORT = "sort_mode"
         const val KEY_AUTO_SYNC = "auto_sync"
         const val KEY_SYNC_CELL = "sync_cellular"
+        const val KEY_CUSTOM_MANIFEST = "custom_manifest_url"
+        const val KEY_CUSTOM_MODEL = "custom_model_url"
     }
 }

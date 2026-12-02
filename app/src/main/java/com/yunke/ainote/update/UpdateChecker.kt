@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
+import com.yunke.ainote.settings.SettingsStore
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -29,14 +30,12 @@ data class UpdateInfo(
  */
 class UpdateChecker(private val context: Context) {
 
+    private val store = SettingsStore(context)
+
     /** 本应用在统一商城的编号与包名，清单由更新器扫描后写入 manifest。 */
     companion object {
         const val APP_NO = 2
         const val PACKAGE = "com.yunke.ainote"
-
-        /** 统一商城总清单（扫描器 60 秒内自动跟上新包）。 */
-        private const val MANIFEST_URL =
-            "https://lizyi.asia:8443/updater/manifest.json"
     }
 
     /** 拉取清单并返回比本地更新的条目；无更新或失败返回 null。 */
@@ -45,23 +44,7 @@ class UpdateChecker(private val context: Context) {
             context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()
         }.getOrDefault(0)
 
-        val conn = (URL(MANIFEST_URL).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 12000
-            readTimeout = 15000
-            setRequestProperty("Accept", "application/json")
-        }
-        val text = try {
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
-            conn.disconnect()
-            if (code !in 200..299) return null
-            body
-        } catch (_: Exception) {
-            conn.disconnect()
-            return null
-        }
+        val text = fetchManifestText() ?: return null
 
         val root = runCatching { JSONObject(text) }.getOrNull() ?: return null
         val apps = root.optJSONArray("apps") ?: return null
@@ -87,6 +70,30 @@ class UpdateChecker(private val context: Context) {
             notes = obj.optString("notes", ""),
             force = obj.optBoolean("force", false),
         )
+    }
+
+    /** 按兜底顺序依次请求清单端点，任一 2xx 且正文非空即返回；全部失败返回 null。 */
+    private fun fetchManifestText(): String? {
+        for (url in store.manifestUrls()) {
+            val conn = runCatching { URL(url).openConnection() as HttpURLConnection }.getOrNull()
+                ?: continue
+            conn.apply {
+                requestMethod = "GET"
+                connectTimeout = 12000
+                readTimeout = 15000
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+                conn.disconnect()
+                if (code in 200..299 && body.isNotBlank()) return body
+            } catch (_: Exception) {
+                conn.disconnect()
+            }
+        }
+        return null
     }
 
     /** 下载 APK 到应用私有缓存，返回文件；失败抛异常。支持断点续传由服务端保证。 */

@@ -60,6 +60,8 @@ fun SettingsScreen(
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var showPrivacy by remember { mutableStateOf(false) }
+    var manifestInput by remember { mutableStateOf(store.customManifestUrl) }
+    var modelInput by remember { mutableStateOf(store.customModelUrl) }
 
     LaunchedEffect(Unit) { updateVm.check() }
 
@@ -223,6 +225,43 @@ fun SettingsScreen(
                 TextButton(onClick = { showPrivacy = true }) {
                     Text("隐私说明")
                 }
+            }
+
+            Text("下载端点（高级）", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "留空使用内置默认与备用镜像；仅在站点迁移或镜像不可达时修改，顺序为自定义优先、默认主站兜底。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = manifestInput,
+                onValueChange = { manifestInput = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(com.yunke.ainote.settings.Endpoints.DEFAULT_MANIFEST_URL) },
+                singleLine = true,
+                label = { Text("更新清单端点") },
+            )
+            OutlinedTextField(
+                value = modelInput,
+                onValueChange = { modelInput = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(com.yunke.ainote.settings.Endpoints.DEFAULT_MODEL_URL) },
+                singleLine = true,
+                label = { Text("模型下载端点") },
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                    store.customManifestUrl = manifestInput
+                    store.customModelUrl = modelInput
+                    status = "端点已保存；留空即回退内置默认"
+                }) { Text("保存端点") }
+                TextButton(onClick = {
+                    store.customManifestUrl = ""
+                    store.customModelUrl = ""
+                    manifestInput = ""
+                    modelInput = ""
+                    status = "已恢复内置默认端点"
+                }) { Text("恢复默认") }
             }
 
             Text("数据备份", style = MaterialTheme.typography.titleMedium)
