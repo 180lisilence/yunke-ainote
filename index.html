@@ -108,7 +108,7 @@
     <h1>云笺</h1>
     <p class="sub">离线 AI 笔记本 Android 工程：本地记录 + 端侧 / 云端双通道对话，对话可抽取为笔记，问答依据本地笔记回答。</p>
     <div class="badges">
-      <span class="badge">versionName 0.2.0</span>
+      <span class="badge">versionName 0.6.6 · versionCode 12</span>
       <span class="badge">Android minSdk 24 / targetSdk 34</span>
       <span class="badge">arm64-v8a · x86_64</span>
       <span class="badge">Kotlin + Compose</span>
@@ -126,7 +126,12 @@
       <div class="card">
         <div class="ico">📝</div>
         <h3>本地记录</h3>
-        <p>笔记列表、正文编辑、文件夹分类、修订历史与回收站，全部存于本机 Room 数据库。</p>
+        <p>笔记 / 待办 / 文档三页，正文编辑、文件夹分类、置顶排序、搜索、修订历史与回收站，全部存于本机 Room 数据库。</p>
+      </div>
+      <div class="card">
+        <div class="ico">🧩</div>
+        <h3>15 种内容形态</h3>
+        <p>清单、看板、计算、计数器、习惯、书签、地点、通讯录、笔记本、密码库、购物、代码片段、时间线、流程等，清单类以子项数组承载多条条目。</p>
       </div>
       <div class="card">
         <div class="ico">🔀</div>
@@ -146,12 +151,22 @@
       <div class="card">
         <div class="ico">💬</div>
         <h3>会话落库回看</h3>
-        <p>多轮历史携带到模型请求，消息持久化，可随时回看上下文。</p>
+        <p>多轮历史携带到模型请求，消息持久化，可随时回看上下文；支持温度、最大 token、上下文轮数与自定义提示词。</p>
       </div>
       <div class="card">
-        <div class="ico">🧩</div>
-        <h3>可移植内容形态</h3>
-        <p>多内容类型数据模型、底部多 Tab 导航、聊天壳参数 / 预设 / 用量与视觉主题。</p>
+        <div class="ico">🔒</div>
+        <h3>效率与安全</h3>
+        <p>提醒闹钟、悬浮速记窗、桌面 Widget；整机应用锁与单条笔记加锁，锁密码 PBKDF2 加盐哈希存储；内置隐私说明页。</p>
+      </div>
+      <div class="card">
+        <div class="ico">🗄️</div>
+        <h3>备份与附件</h3>
+        <p>全量数据 JSON 导出 / 导入，冲突按更新时间较新保留；SAF 选件入私有目录，附件元数据入库，文档页可列表 / 打开 / 删除。</p>
+      </div>
+      <div class="card">
+        <div class="ico">🔄</div>
+        <h3>更新与日志</h3>
+        <p>应用内拉取清单比对版本，下载后校验 SHA-256 与签名一致性再拉起安装；内置运行日志页，异常文案脱敏落本地。</p>
       </div>
     </div>
   </section>
@@ -180,12 +195,17 @@
     <pre><code class="tree">app/src/main/
 ├── java/com/yunke/ainote/
 │   ├── ai/          NoteExtractor（对话抽取为笔记，JSON 契约）
-│   ├── data/       Room 实体 / DAO / Repository / 数据类型
-│   ├── llm/        LlmEngine（JNI 桥）、ModelManager（模型状态/内置拷贝/加载）
+│   ├── data/       Room 实体 / DAO / Repository / 数据类型（含附件 Attachment*）
+│   ├── llm/        LlmEngine（JNI 桥）、ModelManager（模型状态 / 内置拷贝 / 加载）
 │   ├── remote/     RemoteChatClient（云端非流式 + SSE 流式）
-│   ├── settings/    ChatParams / Presets / SettingsStore / UsageStore / 通道枚举
-│   └── ui/         Compose 屏幕、消息模型、主题、导航
-├── cpp/            llm_jni.cpp（JNI 加载/采样/释放）、CMakeLists.txt
+│   ├── settings/   ChatParams / Presets / SettingsStore / UsageStore / PinHasher / 通道枚举
+│   ├── ui/         Compose 屏幕、ViewModel、消息模型、主题、导航
+│   ├── floatpad/   悬浮速记窗前台服务
+│   ├── reminder/   提醒调度器与闹钟接收器
+│   ├── widget/     桌面 Widget 提供方与存储
+│   ├── update/     更新清单比对、下载与校验
+│   └── log/        本地运行日志
+├── cpp/            llm_jni.cpp（JNI 加载 / 采样 / 释放）、CMakeLists.txt
 ├── res/            图标与资源
 └── assets/models/  内置 GGUF 模型（不入库，见构建说明）</code></pre>
   </section>
@@ -220,7 +240,7 @@
 <footer>
   <div class="wrap">
     云笺 · yunke-ainote — 离线 AI 笔记本 · <a href="https://github.com/180lisilence/yunke-ainote" target="_blank" rel="noopener">180lisilence/yunke-ainote</a><br>
-    debug 构建；本地模型中文问答质量、速度与内存占用需真机 / 模拟器实测；云端请求需有效 API Key 与网络。
+    debug / release 构建；本地模型中文问答质量、速度与内存占用需真机 / 模拟器实测；云端请求需有效 API Key 与网络。
   </div>
 </footer>
 

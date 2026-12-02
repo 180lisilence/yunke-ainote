@@ -1,24 +1,49 @@
 # 云笺 · yunke-ainote
 
-离线 AI 笔记本 Android 工程：本地记录 + 双通道对话（端侧 llama.cpp 推理 / OpenAI 兼容云端），对话可抽取为笔记，问答依据本地笔记回答。
+离线优先的 AI 笔记本 Android 工程：本地记录为核心，端侧 / 云端双通道对话，对话可抽取为笔记，问答依据本地笔记回答。
 
 - **在线展示页**：<https://180lisilence.github.io/yunke-ainote/>
 - **包名**：`com.yunke.ainote`
-- **版本**：versionCode 2 / versionName 0.2.0
+- **版本**：versionCode 12 / versionName 0.6.6
 - **平台**：Android，ABI arm64-v8a / x86_64，minSdk 24 / compileSdk 34 / targetSdk 34
 
 ## 功能亮点
 
-- **本地记录**：笔记列表、正文编辑、文件夹分类、修订历史、回收站。
-- **双通道对话**：端侧内置 GGUF 模型整段推理；云端走 OpenAI 兼容接口，支持 SSE 流式与思维链（`reasoning_content`）；通道选择持久化。
+### 记录与组织
+
+- **多形态笔记**：15 种内容形态——笔记、清单、看板、计算、计数器、习惯、书签、地点、通讯录、笔记本、密码库、购物、代码片段、时间线、流程；清单类形态以子项数组（`itemsJson`）承载多条条目。
+- **列表与整理**：笔记 / 待办 / 文档三页；文件夹分类与归属；置顶与排序；标题 / 正文 / 标签搜索；修订历史；回收站（软删除）。
+- **结构化字段**：标题、摘要、标签、人物、地点、情绪、待办等预留字段，供 AI 抽取填充。
+
+### AI 对话
+
+- **双通道**：端侧内置 GGUF 模型整段推理；云端走 OpenAI 兼容 `/chat/completions`，支持 SSE 流式与思维链（`reasoning_content`）；通道选择持久化到本机。
 - **对话抽取入库**：模型按 JSON 契约抽取标题 / 正文 / 标签 / 人物 / 地点 / 情绪 / 待办，气泡末尾标注「📝 已存入笔记」。
 - **读库问答**：先检索本地笔记标题与正文作为证据，只依据记录回答、不编造，气泡末尾标注「📎 依据」。
 - **会话落库回看**：多轮历史携带到模型请求，消息持久化可回看。
+- **模型参数**：温度、最大 token、上下文轮数、预设、自定义提示词；用量统计。
+
+### 效率与安全
+
+- **提醒**：笔记可设提醒时间，到点由闹钟调度器通知。
+- **悬浮速记窗**：前台服务悬浮窗，快速记一条。
+- **桌面 Widget**：桌面小组件入口与刷新。
+- **应用锁**：整机进入需验证密码；支持单条笔记加锁，列表显示锁标、点开验证。锁密码经 PBKDF2 加盐哈希存储，不明文落盘。
+- **隐私说明**：内置隐私说明页。
+
+### 数据与系统
+
+- **备份导入导出**：全量数据（笔记 / 文件夹 / 修订 / 对话）序列化为 JSON 落盘；导入按文件夹→笔记→修订→对话回填，同 id 冲突时保留 `updatedAt` 较新的一条。
+- **文档附件**：SAF 选件入应用私有目录 `files/attachments/`，附件元数据入库；文档页列表 / 打开 / 删除。
+- **应用内更新**：拉取更新清单比对 versionCode，下载 APK 后校验 SHA-256 与签名一致性，再拉起系统安装器。
+- **运行日志**：内置运行日志页，异常文案脱敏后落本地日志。
+- **外观**：主题模式（浅色 / 深色 / 跟随系统）与字体大小适配。
+- **同步开关（预留）**：自动同步、无 WLAN 时使用数据网络两项开关已持久化到本机设置，云端传输链路尚未接入。
 
 ## 技术栈
 
-- Kotlin 1.9.22 + Jetpack Compose（BOM 2024.03.00，compiler 1.5.8）
-- Room 2.6.1（笔记 / 修订 / 会话消息 / 文件夹）
+- Kotlin 1.9.22 + Jetpack Compose（BOM 2024.03.00，compiler 1.5.8）+ Material3
+- Room 2.6.1（notes / revisions / chat_messages / folders / attachments 五张表，schema version 6）
 - AGP 8.5.2，Gradle 8.14.3
 - NDK 26.1.10909125，CMake 3.22.1，C++17；native 桥 `ainote-llm`（llama.cpp C API）
 - 云端：纯 `HttpURLConnection` + `org.json`，OpenAI 兼容 `/chat/completions`，支持 SSE 流式与 `reasoning_content` 思维链
@@ -29,12 +54,17 @@
 app/src/main/
 ├── java/com/yunke/ainote/
 │   ├── ai/          NoteExtractor（对话抽取为笔记，JSON 契约）
-│   ├── data/       Room 实体 / DAO / Repository / 数据类型
-│   ├── llm/        LlmEngine（JNI 桥）、ModelManager（模型状态/内置拷贝/加载）
+│   ├── data/       Room 实体 / DAO / Repository / 数据类型（含附件 Attachment*）
+│   ├── llm/        LlmEngine（JNI 桥）、ModelManager（模型状态 / 内置拷贝 / 加载）
 │   ├── remote/     RemoteChatClient（云端非流式 + SSE 流式）
-│   ├── settings/    ChatParams / Presets / SettingsStore / UsageStore / 通道枚举
-│   └── ui/         Compose 屏幕、消息模型、主题、导航
-├── cpp/            llm_jni.cpp（JNI 加载/采样/释放）、CMakeLists.txt
+│   ├── settings/   ChatParams / Presets / SettingsStore / UsageStore / PinHasher / 通道枚举
+│   ├── ui/         Compose 屏幕、ViewModel、消息模型、主题、导航
+│   ├── floatpad/   悬浮速记窗前台服务
+│   ├── reminder/   提醒调度器与闹钟接收器
+│   ├── widget/     桌面 Widget 提供方与存储
+│   ├── update/     更新清单比对、下载与校验
+│   └── log/        本地运行日志
+├── cpp/            llm_jni.cpp（JNI 加载 / 采样 / 释放）、CMakeLists.txt
 ├── res/            图标与资源
 └── assets/models/  内置 GGUF 模型（不入库，见下）
 ```
@@ -51,21 +81,21 @@ app/src/main/
 ## 构建环境
 
 - JDK 21；Android SDK 34；NDK 26.1.10909125；CMake 3.22.1；build-tools 34.0.0
-- 编译：`./gradlew assembleDebug`（Windows：`gradlew.bat assembleDebug`）
+- 编译：`./gradlew assembleDebug`（Windows：`gradlew.bat assembleDebug`）；release 出包：`./gradlew assembleRelease`
 - 注意：工程路径不要含中文 / 空格 / 括号，否则 CMake/Ninja 配置 native 会失败。
 
 ## 对话流程
 
-1. **记录**：对话里交代事项，模型按 JSON 契约抽取标题/正文/标签/人物/地点/情绪/待办，存入笔记列表，气泡末尾标注「📝 已存入笔记」。
+1. **记录**：对话里交代事项，模型按 JSON 契约抽取标题 / 正文 / 标签 / 人物 / 地点 / 情绪 / 待办，存入笔记列表，气泡末尾标注「📝 已存入笔记」。
 2. **提问**：先检索本地笔记标题与正文作为证据，只依据记录回答、不编造；气泡末尾标注「📎 依据」。
 3. **双通道**：本地走内置 GGUF 整段返回；云端走 OpenAI 兼容接口，支持流式与思维链；通道选择持久化到本机。
 
 ## 进度台账
 
-- `M1-进度.md`：工程地基（Room 笔记/修订、列表与编辑屏）。
+- `M1-进度.md`：工程地基（Room 笔记 / 修订、列表与编辑屏）。
 - `M2-进度.md`：本地 LLM 通路、云端双通道、抽取入库、读库检索、会话落库、内置模型。
 - `M3-进度.md`：两包结合移植（导航骨架 / 内容形态 / 聊天壳 / 视觉主题）与本地推理各轮修复记录。
 
 ## 状态说明
 
-debug 构建；本地 0.6B 模型的中文问答质量、推理速度与内存占用需真机/模拟器实测；云端请求需有效 API Key 与网络。
+debug / release 构建；本地 0.6B 模型的中文问答质量、推理速度与内存占用需真机 / 模拟器实测；云端请求需有效 API Key 与网络。
