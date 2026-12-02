@@ -14,4 +14,5 @@ enum class Secondary(val label: String) {
     Folders("文件夹"),
     Trash("最近删除"),
     Settings("设置"),
+    Logs("运行日志"),
 }

@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import com.yunke.ainote.log.AppLog
 import java.io.File
 
 /**
@@ -54,7 +55,8 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
             }.onSuccess { apk ->
                 _state.value = UiState.Ready(avail.info, apk)
             }.onFailure { e ->
-                _state.value = UiState.Failed(e.message ?: "下载失败")
+                AppLog.e("Update", "更新包下载失败", e)
+                _state.value = UiState.Failed("下载失败，请移步至日志页面查看详情")
             }
         }
     }

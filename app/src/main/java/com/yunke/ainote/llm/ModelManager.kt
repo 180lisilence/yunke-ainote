@@ -2,6 +2,7 @@ package com.yunke.ainote.llm
 
 import android.content.Context
 import android.os.StatFs
+import com.yunke.ainote.log.AppLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,10 +47,13 @@ class ModelManager(context: Context) {
         /** 内置 GGUF 落地文件名、下载地址与校验哈希。 */
         const val BUILTIN_MODEL_NAME = "Qwen3-0.6B-Q4_0.gguf"
         const val MODEL_URL =
-            "http://206.187.214.190:8083/models/Qwen3-0.6B-Q4_0.gguf"
+            "https://lizyi.asia:8443/updater/models/Qwen3-0.6B-Q4_0.gguf"
         const val MODEL_SHA256 = "33bcc57074ec7b6eada5a90651ee546ec0c2b271002c22baf9f1b2dd1e8f75cb"
         /** 下载前预留的最低可用空间（字节）。 */
         private const val MIN_FREE_BYTES = 300L * 1024 * 1024
+        /** 对外脱敏文案：详细原因只进日志页。 */
+        const val ERR_DOWNLOAD = "下载失败，请移步至日志页面查看详情"
+        const val ERR_LOAD = "加载失败，请移步至日志页面查看详情"
     }
 
     /**
@@ -112,9 +116,10 @@ class ModelManager(context: Context) {
             _builtinProgress.value = 1f
         }.onFailure {
             File(modelDir, BUILTIN_MODEL_NAME + ".part").delete()
+            AppLog.e("Model", "内置模型下载失败", it)
             _builtinStatus.value = BuiltinStatus.ERROR
             _builtinProgress.value = 0f
-            _lastError.value = it.message ?: it.javaClass.simpleName
+            _lastError.value = ERR_DOWNLOAD
         }
     }
 
@@ -132,7 +137,8 @@ class ModelManager(context: Context) {
             _state.value = ModelState.LOADED
         } catch (t: Throwable) {
             _currentModel.value = null
-            _lastError.value = t.message ?: t.javaClass.simpleName
+            AppLog.e("Model", "模型加载失败", t)
+            _lastError.value = ERR_LOAD
             _state.value = ModelState.ERROR
         }
     }

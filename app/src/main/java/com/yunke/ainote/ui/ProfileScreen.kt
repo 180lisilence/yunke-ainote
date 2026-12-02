@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Folder
@@ -140,4 +141,5 @@ private fun iconFor(item: Secondary) = when (item) {
     Secondary.Folders -> Icons.Outlined.Folder
     Secondary.Trash -> Icons.Outlined.DeleteOutline
     Secondary.Settings -> Icons.Outlined.Settings
+    Secondary.Logs -> Icons.Outlined.Info
 }

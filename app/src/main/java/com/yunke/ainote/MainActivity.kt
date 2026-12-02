@@ -28,6 +28,7 @@ import com.yunke.ainote.ui.ChatViewModel
 import com.yunke.ainote.ui.DocsScreen
 import com.yunke.ainote.ui.FolderScreen
 import com.yunke.ainote.ui.LockGate
+import com.yunke.ainote.ui.LogScreen
 import com.yunke.ainote.ui.NoteEditScreen
 import com.yunke.ainote.ui.NoteListScreen
 import com.yunke.ainote.ui.NoteViewModel
@@ -104,7 +105,10 @@ class MainActivity : ComponentActivity() {
                             MainTab.entries.forEach { item ->
                                 NavigationBarItem(
                                     selected = tab == item,
-                                    onClick = { tab = item },
+                                    onClick = {
+                                        tab = item
+                                        secondary = null
+                                    },
                                     label = { Text(item.label) },
                                     icon = { Icon(iconFor(item), contentDescription = item.label) },
                                 )
@@ -241,6 +245,8 @@ class MainActivity : ComponentActivity() {
                                 noteVm = vm,
                                 onBack = { secondary = null },
                             )
+
+                            Secondary.Logs -> LogScreen(onBack = { secondary = null })
                         }
                     }
                 }

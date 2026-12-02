@@ -241,7 +241,7 @@ private fun LocalModelBar(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    "模型下载失败：${lastError ?: "未知错误"}",
+                    lastError ?: "未知错误",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -289,7 +289,7 @@ private fun LocalModelBar(
                     }
                     if (!lastError.isNullOrBlank()) {
                         Text(
-                            "加载失败：$lastError",
+                            lastError,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )

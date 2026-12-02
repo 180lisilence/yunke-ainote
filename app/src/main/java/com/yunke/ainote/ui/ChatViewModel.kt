@@ -12,6 +12,7 @@ import com.yunke.ainote.data.NoteRepository
 import com.yunke.ainote.llm.BuiltinStatus
 import com.yunke.ainote.llm.ModelManager
 import com.yunke.ainote.llm.ModelState
+import com.yunke.ainote.log.AppLog
 import com.yunke.ainote.remote.RemoteChatClient
 import com.yunke.ainote.settings.ChatParams
 import com.yunke.ainote.settings.ChannelType
@@ -200,7 +201,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             } catch (t: Throwable) {
-                reply = "[推理失败] ${t.message}"
+                AppLog.e("Chat", "推理失败", t)
+                reply = "[推理失败] 请移步至日志页面查看详情"
             }
 
             val sources = evidence.map { noteTitleOf(it) }.distinct()
