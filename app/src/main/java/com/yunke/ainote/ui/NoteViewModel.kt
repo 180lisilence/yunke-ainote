@@ -1,9 +1,12 @@
 package com.yunke.ainote.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.yunke.ainote.data.AppDatabase
+import com.yunke.ainote.data.AttachmentEntity
+import com.yunke.ainote.data.AttachmentRepository
 import com.yunke.ainote.data.BackupData
 import com.yunke.ainote.data.ChatMessageEntity
 import com.yunke.ainote.data.FolderEntity
@@ -22,10 +25,12 @@ import kotlinx.coroutines.launch
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class NoteViewModel(app: Application) : AndroidViewModel(app) {
     private lateinit var repository: NoteRepository
+    private lateinit var attachmentRepository: AttachmentRepository
 
     val notes: StateFlow<List<NoteEntity>>
     val trash: StateFlow<List<NoteEntity>>
     val folders: StateFlow<List<FolderEntity>>
+    val attachments: StateFlow<List<AttachmentEntity>>
 
     private val _filteredFolder = MutableStateFlow<String?>(null)
     private lateinit var filteredNotesFlow: kotlinx.coroutines.flow.StateFlow<List<NoteEntity>>
@@ -34,6 +39,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
     init {
         val db = AppDatabase.getInstance(app)
         repository = NoteRepository(db.noteDao())
+        attachmentRepository = AttachmentRepository(app, db.attachmentDao())
         filteredNotesFlow = _filteredFolder
             .flatMapLatest { folderId -> repository.notesInFolder(folderId) }
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
@@ -48,6 +54,11 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
             initialValue = emptyList(),
         )
         folders = repository.folders.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Lazily,
+            initialValue = emptyList(),
+        )
+        attachments = attachmentRepository.attachments.stateIn(
             scope = viewModelScope,
             started = SharingStarted.Lazily,
             initialValue = emptyList(),
@@ -101,6 +112,18 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setTodoAllDone(noteId: String, done: Boolean) {
         viewModelScope.launch { repository.setTodoAllDone(noteId, done) }
+    }
+
+    fun addAttachment(uri: Uri, onDone: () -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching { attachmentRepository.importUri(uri) }
+                .onSuccess { onDone() }
+                .onFailure { onError(it.message ?: "添加附件失败") }
+        }
+    }
+
+    fun deleteAttachment(id: String) {
+        viewModelScope.launch { attachmentRepository.delete(id) }
     }
 
     fun revisions(noteId: String): Flow<List<RevisionEntity>> =

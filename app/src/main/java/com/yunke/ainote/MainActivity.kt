@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
                 val filteredNotes by vm.filteredNotes.collectAsStateWithLifecycle()
                 val folders by vm.folders.collectAsStateWithLifecycle()
                 val trash by vm.trash.collectAsStateWithLifecycle()
+                val attachments by vm.attachments.collectAsStateWithLifecycle()
                 val chatMessages by chatVm.messages.collectAsStateWithLifecycle()
                 val modelState by chatVm.modelState.collectAsStateWithLifecycle()
                 val models by chatVm.models.collectAsStateWithLifecycle()
@@ -146,12 +147,26 @@ class MainActivity : ComponentActivity() {
                                     onToggleAll = { note, done -> vm.setTodoAllDone(note.id, done) },
                                 )
 
-                                MainTab.Docs -> DocsScreen()
+                                MainTab.Docs -> DocsScreen(
+                                    attachments = attachments,
+                                    onAddUri = { uri ->
+                                        vm.addAttachment(
+                                            uri,
+                                            onDone = { },
+                                            onError = { msg ->
+                                                android.widget.Toast.makeText(
+                                                    this@MainActivity, msg, android.widget.Toast.LENGTH_SHORT,
+                                                ).show()
+                                            },
+                                        )
+                                    },
+                                    onDelete = { vm.deleteAttachment(it.id) },
+                                )
 
                                 MainTab.Profile -> ProfileScreen(
                                     noteCount = notes.size,
                                     todoCount = pendingTodoCount(notes),
-                                    docCount = 0,
+                                    docCount = attachments.size,
                                     autoSync = autoSync,
                                     onAutoSyncChange = {
                                         autoSync = it
