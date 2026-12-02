@@ -4,15 +4,21 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +82,7 @@ class MainActivity : ComponentActivity() {
                 var editTarget by remember { mutableStateOf<NoteEntity?>(null) }
                 var openedFolder by remember { mutableStateOf<String?>(null) }
                 var unlocked by remember { mutableStateOf(!store.lockEnabled || !store.hasLockPin()) }
+                var showFinishNotice by rememberSaveable { mutableStateOf(!store.finishNoticeSeen) }
 
                 val notes by vm.notes.collectAsStateWithLifecycle()
                 val filteredNotes by vm.filteredNotes.collectAsStateWithLifecycle()
@@ -251,6 +258,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                if (showFinishNotice) {
+                    FinishNoticeDialog(
+                        onDismiss = {
+                            store.finishNoticeSeen = true
+                            showFinishNotice = false
+                        },
+                    )
+                }
+
                 if (editingNew || editTarget != null) {
                     val note = editTarget
                     val revs = if (note != null) {
@@ -305,4 +321,25 @@ class MainActivity : ComponentActivity() {
             else note.itemsJson.toItems().let { items -> items.size - items.count { it.done } }
         }
     }
+}
+
+@Composable
+private fun FinishNoticeDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("云笺已收尾") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "本软件已完成收尾，当前 1.0 为最终版本，后续不再更新维护。",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "已有笔记与数据请及时通过「我的-备份导出」留存，感谢使用。",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } },
+    )
 }

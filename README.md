@@ -4,7 +4,7 @@
 
 - **在线展示页**：<https://180lisilence.github.io/yunke-ainote/>
 - **包名**：`com.yunke.ainote`
-- **版本**：versionCode 13 / versionName 0.6.7
+- **版本**：versionCode 14 / versionName 1.0
 - **平台**：Android，ABI arm64-v8a / x86_64，minSdk 24 / compileSdk 34 / targetSdk 34
 
 ## 功能亮点

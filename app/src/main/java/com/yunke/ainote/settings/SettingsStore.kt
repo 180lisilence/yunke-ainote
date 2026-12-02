@@ -154,6 +154,11 @@ class SettingsStore(context: Context) {
         get() = sp.getBoolean(KEY_SYNC_CELL, false)
         set(value) = sp.edit().putBoolean(KEY_SYNC_CELL, value).apply()
 
+    /** 收尾公告是否已读过（关闭后同设备不再弹出）。 */
+    var finishNoticeSeen: Boolean
+        get() = sp.getBoolean(KEY_FINISH_NOTICE_SEEN, false)
+        set(value) = sp.edit().putBoolean(KEY_FINISH_NOTICE_SEEN, value).apply()
+
     private companion object {
         const val KEY_CHANNEL = "channel"
         const val KEY_BASE = "remote_base"
@@ -175,5 +180,6 @@ class SettingsStore(context: Context) {
         const val KEY_SYNC_CELL = "sync_cellular"
         const val KEY_CUSTOM_MANIFEST = "custom_manifest_url"
         const val KEY_CUSTOM_MODEL = "custom_model_url"
+        const val KEY_FINISH_NOTICE_SEEN = "finish_notice_seen"
     }
 }
