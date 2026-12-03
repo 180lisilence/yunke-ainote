@@ -148,8 +148,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             persist(userMsg)
 
-            // 1) 抽取待记事项入库（失败不阻塞）
-            val saved = runCatching { extractAndSave(trimmed) }.getOrNull()
+            // 1) 抽取待记事项入库（失败不阻塞）；纯问候/闲聊跳过抽取，省一次慢推理
+            val saved = if (isChitchat(trimmed)) null
+                else runCatching { extractAndSave(trimmed) }.getOrNull()
 
             // 2) 检索本地笔记作为问答证据；排除本轮刚存的本条，不把自己当依据
             val evidence = runCatching {
@@ -159,6 +160,11 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
             val p = _params.value
             val systemPrompt = Presets.compose(p)
+            // 云端原生 messages 历史（role/content），用于多轮上下文
+            val remoteHistory = history.mapNotNull { m ->
+                val c = m.content.take(300)
+                if (c.isBlank()) null else m.role to c
+            }
 
             var reply: String
             var reasoning: String? = null
@@ -187,7 +193,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             usage = runCatching {
                                 remoteClient.chatStream(
                                     cfg, systemPrompt, qaPrompt,
-                                    p.temperature, p.maxTokens,
+                                    p.temperature, p.maxTokens, remoteHistory,
                                 ) { c, r ->
                                     lastReasoning = r.ifBlank { null }
                                     updateMessage(replyId) { it.copy(content = c, reasoning = lastReasoning) }
@@ -196,7 +202,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             reply = _messages.value.firstOrNull { it.id == replyId }?.content ?: ""
                             reasoning = lastReasoning
                         } else {
-                            reply = remoteClient.chat(cfg, systemPrompt, qaPrompt)
+                            reply = remoteClient.chat(
+                                cfg, systemPrompt, qaPrompt, remoteHistory,
+                                p.temperature, p.maxTokens,
+                            )
                         }
                     }
                 }
@@ -233,7 +242,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         ChannelType.REMOTE -> {
             val cfg = settings.remoteConfig()
             if (!cfg.isReady) throw IllegalStateException("云端未配置")
-            remoteClient.chat(cfg, Presets.compose(_params.value), prompt)
+            val p = _params.value
+            remoteClient.chat(cfg, Presets.compose(p), prompt, emptyList(), p.temperature, p.maxTokens)
         }
     }
 
@@ -288,6 +298,19 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         sb.appendLine()
         sb.appendLine("【用户问题】$question")
         return sb.toString()
+    }
+
+    /** 纯问候/打招呼/能力询问：不含待记事项，跳过抽取入库，避免一次慢推理。 */
+    private fun isChitchat(text: String): Boolean {
+        val t = text.trim()
+        if (t.length > 24) return false
+        val greetings = listOf(
+            "你好", "您好", "hi", "hello", "嗨", "在吗", "在不在", "早上好", "下午好",
+            "晚上好", "谢谢", "感谢", "拜拜", "再见", "辛苦了", "加油", "你是谁",
+            "你能做什么", "你会什么", "帮助", "怎么用",
+        )
+        val lower = t.lowercase()
+        return greetings.any { lower == it || lower.startsWith("$it，") || lower.startsWith("$it ") }
     }
 
     private fun buildFinalReply(reply: String, savedTitle: String?, sources: List<String>): String {

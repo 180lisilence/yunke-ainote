@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class NoteViewModel(app: Application) : AndroidViewModel(app) {
@@ -188,11 +189,13 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                     throw IllegalStateException("备份校验和不一致，文件可能已损坏或被篡改")
                 }
 
-                val notes = payload.getJSONArray("notes").let { arr ->
+                val notes = payload.optJSONArray("notes")?.let { arr ->
                     (0 until arr.length()).map { i ->
-                        val o = arr.getJSONObject(i)
+                        val o = runCatching { arr.getJSONObject(i) }.getOrNull()
+                            ?: throw IllegalArgumentException("备份第 ${i + 1} 条笔记格式损坏")
                         NoteEntity(
-                            id = o.getString("id"), rawText = o.getString("rawText"),
+                            id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
+                            rawText = o.optString("rawText", ""),
                             cleanedText = o.optString("cleanedText").ifBlank { null },
                             title = o.optString("title").ifBlank { null },
                             summary = o.optString("summary").ifBlank { null },
@@ -216,38 +219,41 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                             deletedAt = if (o.isNull("deletedAt")) null else o.optLong("deletedAt", 0),
                         )
                     }
-                }
-                val folders = payload.getJSONArray("folders").let { arr ->
-                    (0 until arr.length()).map { i ->
-                        val o = arr.getJSONObject(i)
+                } ?: emptyList()
+                val folders = payload.optJSONArray("folders")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i ->
+                        val o = runCatching { arr.getJSONObject(i) }.getOrNull() ?: return@mapNotNull null
                         FolderEntity(
-                            id = o.getString("id"), name = o.getString("name"),
+                            id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
+                            name = o.optString("name").ifBlank { "未命名文件夹" },
                             parentId = o.optString("parentId").ifBlank { null },
                             color = o.optString("color").ifBlank { null },
                             createdAt = o.optLong("createdAt", 0), updatedAt = o.optLong("updatedAt", 0),
                         )
                     }
-                }
-                val revisions = payload.getJSONArray("revisions").let { arr ->
-                    (0 until arr.length()).map { i ->
-                        val o = arr.getJSONObject(i)
+                } ?: emptyList()
+                val revisions = payload.optJSONArray("revisions")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i ->
+                        val o = runCatching { arr.getJSONObject(i) }.getOrNull() ?: return@mapNotNull null
                         RevisionEntity(
-                            id = o.getString("id"), noteId = o.getString("noteId"),
-                            content = o.getString("content"), createdAt = o.optLong("createdAt", 0),
+                            id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
+                            noteId = o.optString("noteId"),
+                            content = o.optString("content", ""), createdAt = o.optLong("createdAt", 0),
                             reason = o.optString("reason", "edit"),
                         )
                     }
-                }
-                val chatMessages = payload.getJSONArray("chatMessages").let { arr ->
-                    (0 until arr.length()).map { i ->
-                        val o = arr.getJSONObject(i)
+                } ?: emptyList()
+                val chatMessages = payload.optJSONArray("chatMessages")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i ->
+                        val o = runCatching { arr.getJSONObject(i) }.getOrNull() ?: return@mapNotNull null
                         ChatMessageEntity(
-                            id = o.getString("id"), sessionId = o.getString("sessionId"),
-                            role = o.getString("role"), content = o.getString("content"),
+                            id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
+                            sessionId = o.optString("sessionId", "default"),
+                            role = o.optString("role", "user"), content = o.optString("content", ""),
                             refs = o.optString("refs").ifBlank { null }, createdAt = o.optLong("createdAt", 0),
                         )
                     }
-                }
+                } ?: emptyList()
                 repository.importBackup(BackupData(notes, folders, revisions, chatMessages))
             }.onSuccess { onDone(it) }.onFailure { onError(it.message ?: "导入失败") }
         }

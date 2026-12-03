@@ -35,13 +35,15 @@ class AttachmentRepository(
         val target = File(baseDir, storageName)
         val tmp = File(baseDir, "$storageName.tmp")
 
-        resolver.openInputStream(uri).use { input ->
-            requireNotNull(input) { "无法读取所选文件" }
-            tmp.outputStream().use { out -> input.copyTo(out) }
+        val input = runCatching { resolver.openInputStream(uri) }.getOrNull()
+            ?: throw IllegalStateException("无法读取所选文件")
+        input.use { stream ->
+            requireNotNull(stream) { "无法读取所选文件" }
+            tmp.outputStream().use { out -> stream.copyTo(out) }
         }
-        if (tmp.length() == 0L) {
+        if (!tmp.exists() || tmp.length() == 0L) {
             tmp.delete()
-            throw IllegalStateException("所选文件为空")
+            throw IllegalStateException("所选文件为空或不可读")
         }
         if (!tmp.renameTo(target)) {
             tmp.copyTo(target, overwrite = true)

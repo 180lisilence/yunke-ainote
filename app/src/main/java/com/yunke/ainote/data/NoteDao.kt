@@ -40,7 +40,9 @@ interface NoteDao {
     suspend fun getById(id: String): NoteEntity?
 
     @Query("SELECT * FROM notes WHERE deletedAt IS NULL AND " +
-        "(rawText LIKE :q OR title LIKE :q OR tags LIKE :q OR people LIKE :q OR places LIKE :q) " +
+        "(rawText LIKE :q OR title LIKE :q OR cleanedText LIKE :q OR tags LIKE :q " +
+        "OR people LIKE :q OR places LIKE :q OR summary LIKE :q OR mood LIKE :q " +
+        "OR todo LIKE :q OR itemsJson LIKE :q) " +
         "ORDER BY isPinned DESC, updatedAt DESC LIMIT :limit")
     suspend fun search(q: String, limit: Int): List<NoteEntity>
 

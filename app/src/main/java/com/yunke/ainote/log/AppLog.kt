@@ -29,9 +29,14 @@ object AppLog {
 
     @Synchronized
     fun record(level: String, tag: String, message: String, t: Throwable? = null) {
-        val full = if (t != null) "$message\n${Log.getStackTraceString(t)}" else message
-        val entry = LogEntry(fmt.format(Date()), level, tag, full)
+        // 完整堆栈只写系统 logcat；界面内存缓冲保留简短消息与异常类型，避免透出路径/堆栈细节。
+        val summary = if (t != null) {
+            val reason = t.javaClass.simpleName + (t.message?.let { ": $it" } ?: "")
+            "$message（$reason）"
+        } else message
+        val entry = LogEntry(fmt.format(Date()), level, tag, summary)
         _entries.value = (_entries.value + entry).takeLast(MAX)
+        val full = if (t != null) "$message\n${Log.getStackTraceString(t)}" else message
         when (level) {
             "E" -> Log.e(tag, full)
             "W" -> Log.w(tag, full)

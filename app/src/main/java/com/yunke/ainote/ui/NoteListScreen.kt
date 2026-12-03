@@ -249,7 +249,7 @@ private fun List<NoteEntity>.applySort(mode: SortMode): List<NoteEntity> {
 
 private fun matchesQuery(note: NoteEntity, q: String): Boolean {    if (q.isEmpty()) return true
     val haystack = listOfNotNull(
-        note.title, note.rawText, note.cleanedText, note.tags,
+        note.title, note.rawText, note.cleanedText, note.summary, note.tags,
         note.people, note.places, note.mood, note.todo,
     ).joinToString(" ").lowercase()
     return q.lowercase().all { it in haystack }

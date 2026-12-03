@@ -168,6 +168,7 @@ private fun FolderEditDialog(
     onDismiss: () -> Unit,
 ) {
     var name by remember { mutableStateOf(initial) }
+    val valid = name.trim().isNotBlank()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -181,7 +182,10 @@ private fun FolderEditDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(name) }) { Text("保存") }
+            TextButton(
+                enabled = valid,
+                onClick = { onConfirm(name.trim()) },
+            ) { Text(if (valid) "保存" else "请填写名称") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("取消") }

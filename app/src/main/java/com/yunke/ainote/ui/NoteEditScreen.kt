@@ -89,8 +89,14 @@ fun NoteEditScreen(
                         }
                     }
                     TextButton(onClick = {
-                        val itemsJson = if (usesItems) items.toItemsJson() else null
-                        onSave(type.key, title.trim(), body.trim(), itemsJson, folderId, reminderAt, locked, existing)
+                        val cleanItems = if (usesItems) items.filter { it.text.isNotBlank() } else items
+                        val itemsJson = if (usesItems) cleanItems.toItemsJson() else null
+                        val safeTitle = title.trim().ifBlank {
+                            body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(20)
+                                ?: cleanItems.firstOrNull()?.text?.trim()?.take(20)
+                                ?: "无标题"
+                        }
+                        onSave(type.key, safeTitle, body.trim(), itemsJson, folderId, reminderAt, locked, existing)
                     }) { Text("保存") }
                 },
             )
@@ -178,7 +184,7 @@ fun NoteEditScreen(
                         onDelete = { items.removeAt(index) },
                         onCounter = { delta ->
                             val cur = item.extra?.toIntOrNull() ?: 0
-                            items[index] = item.copy(extra = (cur + delta).toString())
+                            items[index] = item.copy(extra = (cur + delta).coerceAtLeast(0).toString())
                         },
                     )
                 }

@@ -328,6 +328,7 @@ private fun RemoteConfigDialog(
     var base by rememberSaveable { mutableStateOf(initial.baseUrl) }
     var key by rememberSaveable { mutableStateOf(initial.apiKey) }
     var model by rememberSaveable { mutableStateOf(initial.modelName) }
+    val valid = base.isNotBlank() && key.isNotBlank() && model.isNotBlank()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -359,8 +360,11 @@ private fun RemoteConfigDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(RemoteConfig(base, key, model)) }) {
-                Text("保存")
+            TextButton(
+                enabled = valid,
+                onClick = { onSave(RemoteConfig(base.trim(), key.trim(), model.trim())) },
+            ) {
+                Text(if (valid) "保存" else "请填写完整")
             }
         },
         dismissButton = {
@@ -486,8 +490,8 @@ private fun ParamsDialog(
                 onSave(
                     initial.copy(
                         temperature = temperature,
-                        maxTokens = maxTokens.toIntOrNull() ?: 2048,
-                        ctxRounds = ctxRounds,
+                        maxTokens = (maxTokens.toIntOrNull() ?: 2048).coerceIn(64, 16384),
+                        ctxRounds = ctxRounds.coerceIn(0, 40),
                         streamEnabled = stream,
                         presetId = presetId,
                         customPrompt = customPrompt,

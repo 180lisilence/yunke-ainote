@@ -15,15 +15,20 @@ class RemoteException(message: String) : Exception(message)
  */
 class RemoteChatClient {
 
-    fun chat(cfg: RemoteConfig, systemPrompt: String, userPrompt: String): String {
-        val messages = JSONArray().apply {
-            put(JSONObject().put("role", "system").put("content", systemPrompt))
-            put(JSONObject().put("role", "user").put("content", userPrompt))
-        }
+    fun chat(
+        cfg: RemoteConfig,
+        systemPrompt: String,
+        userPrompt: String,
+        history: List<Pair<String, String>> = emptyList(),
+        temperature: Float = 0.7f,
+        maxTokens: Int = 2048,
+    ): String {
+        val messages = buildMessages(systemPrompt, history, userPrompt)
         val body = JSONObject()
             .put("model", cfg.modelName)
             .put("messages", messages)
-            .put("temperature", 0.7)
+            .put("temperature", temperature)
+            .put("max_tokens", maxTokens)
             .put("stream", false)
 
         val url = URL(joinUrl(cfg.baseUrl, "/chat/completions"))
@@ -72,12 +77,10 @@ class RemoteChatClient {
         userPrompt: String,
         temperature: Float,
         maxTokens: Int,
+        history: List<Pair<String, String>> = emptyList(),
         onDelta: (content: String, reasoning: String) -> Unit,
     ): UsageRecord? {
-        val messages = JSONArray().apply {
-            put(JSONObject().put("role", "system").put("content", systemPrompt))
-            put(JSONObject().put("role", "user").put("content", userPrompt))
-        }
+        val messages = buildMessages(systemPrompt, history, userPrompt)
         val body = JSONObject()
             .put("model", cfg.modelName)
             .put("messages", messages)
@@ -151,5 +154,22 @@ class RemoteChatClient {
     private fun joinUrl(base: String, path: String): String {
         val b = base.trim().removeSuffix("/")
         return if (b.endsWith(path)) b else b + path
+    }
+
+    /** 组装 OpenAI 原生 messages 数组：system + 历史多轮 + 本轮用户。 */
+    private fun buildMessages(
+        systemPrompt: String,
+        history: List<Pair<String, String>>,
+        userPrompt: String,
+    ): JSONArray {
+        val arr = JSONArray()
+        arr.put(JSONObject().put("role", "system").put("content", systemPrompt))
+        history.forEach { (role, content) ->
+            if (content.isNotBlank()) {
+                arr.put(JSONObject().put("role", role).put("content", content))
+            }
+        }
+        arr.put(JSONObject().put("role", "user").put("content", userPrompt))
+        return arr
     }
 }
