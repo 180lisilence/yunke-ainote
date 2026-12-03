@@ -68,6 +68,45 @@ class RemoteChatClient {
     }
 
     /**
+     * 拉取 OpenAI 兼容端点可用模型 id 列表：GET {base}/models。
+     * 解析标准响应 data[].id；失败抛 [RemoteException]。
+     */
+    fun listModels(cfg: RemoteConfig): List<String> {
+        val url = URL(joinUrl(cfg.baseUrl, "/models"))
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15000
+            readTimeout = 30000
+            setRequestProperty("Authorization", "Bearer ${cfg.apiKey}")
+            setRequestProperty("Accept", "application/json")
+            doOutput = false
+        }
+
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
+        conn.disconnect()
+
+        if (code !in 200..299) {
+            val msg = runCatching {
+                JSONObject(text).getJSONObject("error").getString("message")
+            }.getOrNull() ?: "HTTP $code"
+            throw RemoteException(msg)
+        }
+
+        val root = JSONObject(text)
+        val data = root.optJSONArray("data")
+            ?: throw RemoteException("响应缺少 data 字段")
+        val ids = mutableListOf<String>()
+        for (i in 0 until data.length()) {
+            val id = data.optJSONObject(i)?.optString("id", "") ?: ""
+            if (id.isNotBlank()) ids.add(id)
+        }
+        if (ids.isEmpty()) throw RemoteException("端点未返回可用模型")
+        return ids.distinct()
+    }
+
+    /**
      * SSE 流式补全：逐段回调累积的正文与思维链，结束返回用量。
      * 兼容 DeepSeek / 其他 OpenAI 兼容端点；reasoning_content 为思维链字段。
      */

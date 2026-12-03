@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -33,6 +34,8 @@ import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,11 +44,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.yunke.ainote.llm.BuiltinStatus
 import com.yunke.ainote.llm.ModelState
+import com.yunke.ainote.remote.RemoteChatClient
 import com.yunke.ainote.settings.ChatParams
 import com.yunke.ainote.settings.ChannelType
 import com.yunke.ainote.settings.Presets
 import com.yunke.ainote.settings.RemoteConfig
 import com.yunke.ainote.settings.UsageSnapshot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -330,6 +336,13 @@ private fun RemoteConfigDialog(
     var model by rememberSaveable { mutableStateOf(initial.modelName) }
     val valid = base.isNotBlank() && key.isNotBlank() && model.isNotBlank()
 
+    val scope = rememberCoroutineScope()
+    val client = remember { RemoteChatClient() }
+    var probing by rememberSaveable { mutableStateOf(false) }
+    var probeError by rememberSaveable { mutableStateOf<String?>(null) }
+    var modelList by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showPicker by rememberSaveable { mutableStateOf(false) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("云端接口设置") },
@@ -357,6 +370,42 @@ private fun RemoteConfigDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        enabled = base.isNotBlank() && !probing,
+                        onClick = {
+                            probeError = null
+                            if (base.isBlank()) {
+                                probeError = "请先填写接口地址"
+                                return@TextButton
+                            }
+                            probing = true
+                            scope.launch(Dispatchers.IO) {
+                                val cfg = RemoteConfig(
+                                    baseUrl = base.trim(),
+                                    apiKey = key.trim().ifBlank { "sk-local" },
+                                    modelName = model.trim(),
+                                )
+                                runCatching { client.listModels(cfg) }
+                                    .onSuccess { list ->
+                                        modelList = list
+                                        showPicker = true
+                                    }
+                                    .onFailure { probeError = it.message ?: "检测失败" }
+                                probing = false
+                            }
+                        },
+                    ) {
+                        Text(if (probing) "检测中…" else "检测模型")
+                    }
+                }
+                probeError?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         },
         confirmButton = {
@@ -368,6 +417,47 @@ private fun RemoteConfigDialog(
             }
         },
         dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        },
+    )
+
+    if (showPicker) {
+        ModelPickerDialog(
+            models = modelList,
+            selected = model,
+            onPick = { model = it; showPicker = false },
+            onDismiss = { showPicker = false },
+        )
+    }
+}
+
+@Composable
+private fun ModelPickerDialog(
+    models: List<String>,
+    selected: String,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("选择模型") },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth()) {
+                items(models) { id ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Checkbox(
+                            checked = id == selected,
+                            onCheckedChange = { onPick(id) },
+                        )
+                        Text(id, modifier = Modifier.padding(start = 4.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
             TextButton(onClick = onDismiss) { Text("取消") }
         },
     )
