@@ -15,6 +15,9 @@ interface AttachmentDao {
     @Query("SELECT * FROM attachments WHERE id = :id")
     suspend fun getById(id: String): AttachmentEntity?
 
+    @Query("SELECT * FROM attachments WHERE noteId = :noteId ORDER BY createdAt DESC")
+    fun observeForNote(noteId: String): Flow<List<AttachmentEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(attachment: AttachmentEntity)
 

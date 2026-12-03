@@ -14,6 +14,9 @@ import com.yunke.ainote.data.NoteEntity
 import com.yunke.ainote.data.NoteRepository
 import com.yunke.ainote.data.NoteType
 import com.yunke.ainote.data.RevisionEntity
+import com.yunke.ainote.log.Sanitize
+import com.yunke.ainote.security.Crypto
+import com.yunke.ainote.settings.SettingsStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,6 +30,7 @@ import java.util.UUID
 class NoteViewModel(app: Application) : AndroidViewModel(app) {
     private lateinit var repository: NoteRepository
     private lateinit var attachmentRepository: AttachmentRepository
+    private val store: SettingsStore
 
     val notes: StateFlow<List<NoteEntity>>
     val trash: StateFlow<List<NoteEntity>>
@@ -39,6 +43,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         val db = AppDatabase.getInstance(app)
+        store = SettingsStore(app)
         repository = NoteRepository(db.noteDao())
         attachmentRepository = AttachmentRepository(app, db.attachmentDao())
         filteredNotesFlow = _filteredFolder
@@ -76,7 +81,16 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveTyped(type: String, title: String, body: String, itemsJson: String?, folderId: String?, reminderAt: Long?, locked: Boolean, existing: NoteEntity?, onSaved: (String) -> Unit) {
-        viewModelScope.launch { onSaved(repository.saveTyped(type, title, body, itemsJson, folderId, reminderAt, locked, existing)) }
+        val secret = store.lockPinPlain()
+        viewModelScope.launch {
+            onSaved(repository.saveTypedSecured(type, title, body, itemsJson, folderId, reminderAt, locked, existing, secret))
+        }
+    }
+
+    /** 解密一条已加密笔记；口令不可用或解密失败返回 null。 */
+    fun decryptNote(note: NoteEntity): NoteEntity? {
+        val secret = store.lockPinPlain() ?: return null
+        return repository.decryptNote(note, secret)
     }
 
     fun createFolder(name: String, parentId: String? = null) {
@@ -115,11 +129,11 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.setTodoAllDone(noteId, done) }
     }
 
-    fun addAttachment(uri: Uri, onDone: () -> Unit, onError: (String) -> Unit) {
+    fun addAttachment(uri: Uri, noteId: String? = null, onDone: () -> Unit, onError: (String) -> Unit) {
         viewModelScope.launch {
-            runCatching { attachmentRepository.importUri(uri) }
+            runCatching { attachmentRepository.importUri(uri, noteId) }
                 .onSuccess { onDone() }
-                .onFailure { onError(it.message ?: "添加附件失败") }
+                .onFailure { onError(Sanitize.message(it, "添加附件失败")) }
         }
     }
 
@@ -130,7 +144,15 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
     fun revisions(noteId: String): Flow<List<RevisionEntity>> =
         repository.revisions(noteId)
 
-    fun exportBackup(onResult: (String) -> Unit, onError: (String) -> Unit) {
+    /**
+     * 导出备份。传 [password] 时把整段 JSON 用 AES-GCM 加密，返回自描述密文串；
+     * 不传口令则导出明文 JSON（向后兼容旧备份）。
+     */
+    fun exportBackup(
+        password: String? = null,
+        onResult: (String) -> Unit,
+        onError: (String) -> Unit,
+    ) {
         viewModelScope.launch {
             runCatching {
                 val data = repository.exportAll()
@@ -163,21 +185,39 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                         put("content", it.content); put("refs", it.refs); put("createdAt", it.createdAt)
                     } }))
                 }
-                org.json.JSONObject().apply {
+                val envelope = org.json.JSONObject().apply {
                     put("schema", BACKUP_SCHEMA)
                     put("app", PACKAGE)
                     put("exportedAt", System.currentTimeMillis())
                     put("checksum", sha256(payload.toString()))
                     put("data", payload)
-                }.toString(2)
-            }.onSuccess { onResult(it) }.onFailure { onError(it.message ?: "导出失败") }
+                }
+                val plain = envelope.toString(2)
+                if (!password.isNullOrBlank()) Crypto.encrypt(plain, password) else plain
+            }.onSuccess { onResult(it) }
+                .onFailure { onError(Sanitize.message(it, "导出失败")) }
         }
     }
 
-    fun importBackup(json: String, onDone: (Int) -> Unit, onError: (String) -> Unit) {
+    /**
+     * 导入备份。自动识别明文 JSON 与口令加密密文；加密备份需传 [password]。
+     */
+    fun importBackup(
+        json: String,
+        password: String? = null,
+        onDone: (Int) -> Unit,
+        onError: (String) -> Unit,
+    ) {
         viewModelScope.launch {
             runCatching {
-                val root = runCatching { org.json.JSONObject(json) }
+                val decoded = if (Crypto.isEncryptedBlob(json.trim())) {
+                    val pwd = password.orEmpty()
+                    Crypto.decrypt(json.trim(), pwd)
+                        ?: throw IllegalStateException("备份口令不正确或文件已损坏")
+                } else {
+                    json
+                }
+                val root = runCatching { org.json.JSONObject(decoded) }
                     .getOrElse { throw IllegalArgumentException("备份文件已损坏，无法解析") }
                 val schema = root.optInt("schema", 1)
                 if (schema > BACKUP_SCHEMA) {
@@ -255,7 +295,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 } ?: emptyList()
                 repository.importBackup(BackupData(notes, folders, revisions, chatMessages))
-            }.onSuccess { onDone(it) }.onFailure { onError(it.message ?: "导入失败") }
+            }.onSuccess { onDone(it) }.onFailure { onError(Sanitize.message(it, "导入失败")) }
         }
     }
 

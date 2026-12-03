@@ -7,6 +7,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 
@@ -23,6 +24,18 @@ enum class FontScale(val label: String, val factor: Float) {
     companion object {
         fun fromName(name: String?): FontScale =
             entries.firstOrNull { it.name == name } ?: DEFAULT
+    }
+}
+
+/** 字体族：无衬线（系统默认）/ 衬线 / 等宽。 */
+enum class FontFamilyChoice(val label: String, val family: FontFamily) {
+    SANS("无衬线", FontFamily.Default),
+    SERIF("衬线", FontFamily.Serif),
+    MONO("等宽", FontFamily.Monospace);
+
+    companion object {
+        fun fromName(name: String?): FontFamilyChoice =
+            entries.firstOrNull { it.name == name } ?: SANS
     }
 }
 
@@ -67,6 +80,7 @@ private val YunKeShapes = Shapes(
 fun YunKeTheme(
     mode: ThemeMode = ThemeMode.SYSTEM,
     fontScale: FontScale = FontScale.DEFAULT,
+    fontFamily: FontFamilyChoice = FontFamilyChoice.SANS,
     content: @Composable () -> Unit,
 ) {
     val dark = when (mode) {
@@ -74,15 +88,18 @@ fun YunKeTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
+    val fontFamilyChoice = fontFamily.family
     val typography = MaterialTheme.typography.run {
+        fun androidx.compose.ui.text.TextStyle.copyScale(): androidx.compose.ui.text.TextStyle =
+            copy(fontFamily = fontFamilyChoice, fontSize = fontSize * fontScale.factor)
         copy(
-            bodyLarge = bodyLarge.copy(fontSize = bodyLarge.fontSize * fontScale.factor),
-            bodyMedium = bodyMedium.copy(fontSize = bodyMedium.fontSize * fontScale.factor),
-            bodySmall = bodySmall.copy(fontSize = bodySmall.fontSize * fontScale.factor),
-            titleMedium = titleMedium.copy(fontSize = titleMedium.fontSize * fontScale.factor),
-            titleSmall = titleSmall.copy(fontSize = titleSmall.fontSize * fontScale.factor),
-            labelLarge = labelLarge.copy(fontSize = labelLarge.fontSize * fontScale.factor),
-            labelSmall = labelSmall.copy(fontSize = labelSmall.fontSize * fontScale.factor),
+            bodyLarge = bodyLarge.copyScale(),
+            bodyMedium = bodyMedium.copyScale(),
+            bodySmall = bodySmall.copyScale(),
+            titleMedium = titleMedium.copyScale(),
+            titleSmall = titleSmall.copyScale(),
+            labelLarge = labelLarge.copyScale(),
+            labelSmall = labelSmall.copyScale(),
         )
     }
     MaterialTheme(

@@ -21,6 +21,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Folder
@@ -139,6 +140,7 @@ private fun EntryRow(item: Secondary, onClick: () -> Unit) {
 private fun iconFor(item: Secondary) = when (item) {
     Secondary.Chat -> Icons.Outlined.Chat
     Secondary.Folders -> Icons.Outlined.Folder
+    Secondary.Calendar -> Icons.Outlined.CalendarMonth
     Secondary.Trash -> Icons.Outlined.DeleteOutline
     Secondary.Settings -> Icons.Outlined.Settings
     Secondary.Logs -> Icons.Outlined.Info

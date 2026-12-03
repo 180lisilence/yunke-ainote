@@ -17,14 +17,21 @@ class AttachmentRepository(
 ) {
     val attachments: Flow<List<AttachmentEntity>> = dao.observeAll()
 
+    /** 某条笔记下的附件。 */
+    fun attachmentsForNote(noteId: String): Flow<List<AttachmentEntity>> =
+        dao.observeForNote(noteId)
+
     private val baseDir: File
         get() = File(context.filesDir, "attachments").apply { mkdirs() }
+
+    /** 单个附件大小上限：50 MB，超限拒绝入库。 */
+    private val maxSizeBytes: Long = 50L * 1024 * 1024
 
     fun fileFor(attachment: AttachmentEntity): File =
         File(baseDir, attachment.storageName)
 
-    /** 从 SAF Uri 复制到私有目录并入库；返回新建的附件记录。 */
-    suspend fun importUri(uri: Uri): AttachmentEntity {
+    /** 从 SAF Uri 复制到私有目录并入库；返回新建的附件记录。可挂到具体笔记。 */
+    suspend fun importUri(uri: Uri, noteId: String? = null): AttachmentEntity {
         val resolver = context.contentResolver
         val displayName = queryDisplayName(resolver, uri) ?: "附件"
         val mimeType = runCatching { resolver.getType(uri) }.getOrNull()
@@ -45,6 +52,10 @@ class AttachmentRepository(
             tmp.delete()
             throw IllegalStateException("所选文件为空或不可读")
         }
+        if (tmp.length() > maxSizeBytes) {
+            tmp.delete()
+            throw IllegalStateException("附件超过 50 MB 上限，请压缩后再添加")
+        }
         if (!tmp.renameTo(target)) {
             tmp.copyTo(target, overwrite = true)
             tmp.delete()
@@ -52,6 +63,7 @@ class AttachmentRepository(
 
         val entity = AttachmentEntity(
             id = id,
+            noteId = noteId,
             displayName = displayName,
             mimeType = mimeType,
             size = target.length(),

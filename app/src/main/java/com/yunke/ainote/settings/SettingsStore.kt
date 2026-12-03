@@ -21,7 +21,7 @@ data class RemoteConfig(
 }
 
 /** 配置持久化：通道选择 + 云端接入参数。 */
-class SettingsStore(context: Context) {
+class SettingsStore(private val context: Context) {
 
     private val sp = context.getSharedPreferences("ainote_settings", Context.MODE_PRIVATE)
 
@@ -75,6 +75,11 @@ class SettingsStore(context: Context) {
         get() = sp.getString(KEY_FONT, "DEFAULT") ?: "DEFAULT"
         set(value) = sp.edit().putString(KEY_FONT, value).apply()
 
+    /** 字体族：SANS/SERIF/MONO。 */
+    var fontFamily: String
+        get() = sp.getString(KEY_FONT_FAMILY, "SANS") ?: "SANS"
+        set(value) = sp.edit().putString(KEY_FONT_FAMILY, value).apply()
+
     /** 应用锁是否开启。 */
     var lockEnabled: Boolean
         get() = sp.getBoolean(KEY_LOCK_ENABLED, false)
@@ -89,24 +94,43 @@ class SettingsStore(context: Context) {
     private val legacyLockPin: String
         get() = sp.getString(KEY_LOCK_PIN_LEGACY, "") ?: ""
 
-    /** 设置/修改密码：写入加盐哈希并清除旧明文。传空则清除锁密码。 */
-    fun setLockPin(plain: String) {
-        val edit = sp.edit()
-        if (plain.isBlank()) {
-            edit.remove(KEY_LOCK_PIN_HASH).remove(KEY_LOCK_PIN_LEGACY)
-        } else {
-            edit.putString(KEY_LOCK_PIN_HASH, PinHasher.hash(plain))
-            edit.remove(KEY_LOCK_PIN_LEGACY)
-        }
-        edit.apply()
-    }
-
     /** 校验密码：优先哈希比对，过渡期回退旧明文。 */
     fun verifyLockPin(plain: String): Boolean {
         val hash = lockPinHash
         if (hash.isNotBlank()) return PinHasher.verify(plain, hash)
         val legacy = legacyLockPin
         return legacy.isNotBlank() && plain == legacy
+    }
+
+    /**
+     * 应用锁口令的可还原封装（供单条笔记 AES 加密派生密钥使用）。
+     * 仅在本地存储，密文用设备绑定随机盐经 PBKDF2 派生的二次密钥封装；不回显明文。
+     */
+    var lockPinSealed: String
+        get() = sp.getString(KEY_LOCK_PIN_SEALED, "") ?: ""
+        private set(value) = sp.edit().putString(KEY_LOCK_PIN_SEALED, value).apply()
+
+    /** 绑定口令是否可用于派生笔记加密密钥（已设置口令且有可还原封装）。 */
+    fun hasUsableLockSecret(): Boolean = lockPinSealed.isNotBlank()
+
+    /** 取回可用于加密派生的口令；未设置封装时返回 null。 */
+    fun lockPinPlain(): String? {
+        val sealed = lockPinSealed
+        if (sealed.isBlank()) return null
+        return runCatching { PinSealer.unseal(context, sealed) }.getOrNull()
+    }
+
+    /** 保存口令：同时写加盐哈希（解锁校验）与可还原封装（笔记加密派生）。 */
+    fun setLockPin(plain: String) {
+        val edit = sp.edit()
+        if (plain.isBlank()) {
+            edit.remove(KEY_LOCK_PIN_HASH).remove(KEY_LOCK_PIN_LEGACY).remove(KEY_LOCK_PIN_SEALED)
+        } else {
+            edit.putString(KEY_LOCK_PIN_HASH, PinHasher.hash(plain))
+                .putString(KEY_LOCK_PIN_SEALED, PinSealer.seal(context, plain))
+                .remove(KEY_LOCK_PIN_LEGACY)
+        }
+        edit.apply()
     }
 
     /** 是否已有可用锁密码（哈希或旧明文）。 */
@@ -172,9 +196,11 @@ class SettingsStore(context: Context) {
         const val KEY_CUSTOM_PROMPT = "param_custom_prompt"
         const val KEY_THEME = "theme_mode"
         const val KEY_FONT = "font_scale"
+        const val KEY_FONT_FAMILY = "font_family"
         const val KEY_LOCK_ENABLED = "lock_enabled"
         const val KEY_LOCK_PIN_HASH = "lock_pin_hash"
         const val KEY_LOCK_PIN_LEGACY = "lock_pin"
+        const val KEY_LOCK_PIN_SEALED = "lock_pin_sealed"
         const val KEY_SORT = "sort_mode"
         const val KEY_AUTO_SYNC = "auto_sync"
         const val KEY_SYNC_CELL = "sync_cellular"

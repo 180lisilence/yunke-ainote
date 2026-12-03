@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 fun LockGate(
     onVerify: (String) -> Boolean,
     onUnlocked: () -> Unit,
+    title: String = "云笺已锁定",
+    onBack: (() -> Unit)? = null,
 ) {
     var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
@@ -35,7 +37,7 @@ fun LockGate(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("云笺已锁定", style = MaterialTheme.typography.titleLarge)
+        Text(title, style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(
             value = input,
             onValueChange = {
@@ -52,5 +54,8 @@ fun LockGate(
         TextButton(onClick = {
             if (onVerify(input)) onUnlocked() else error = true
         }) { Text("解锁") }
+        if (onBack != null) {
+            TextButton(onClick = onBack) { Text("返回") }
+        }
     }
 }

@@ -49,6 +49,8 @@ fun SettingsScreen(
     onModeChange: (ThemeMode) -> Unit,
     fontScale: com.yunke.ainote.ui.theme.FontScale,
     onFontScaleChange: (com.yunke.ainote.ui.theme.FontScale) -> Unit,
+    fontFamily: com.yunke.ainote.ui.theme.FontFamilyChoice,
+    onFontFamilyChange: (com.yunke.ainote.ui.theme.FontFamilyChoice) -> Unit,
     updateVm: UpdateViewModel,
     noteVm: NoteViewModel,
     onBack: (() -> Unit)? = null,
@@ -62,6 +64,8 @@ fun SettingsScreen(
     var showPrivacy by remember { mutableStateOf(false) }
     var manifestInput by remember { mutableStateOf(store.customManifestUrl) }
     var modelInput by remember { mutableStateOf(store.customModelUrl) }
+    var backupPassword by remember { mutableStateOf("") }
+    var encryptBackup by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { updateVm.check() }
 
@@ -70,13 +74,15 @@ fun SettingsScreen(
     ) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         busy = true
+        val pwd = backupPassword.trim().takeIf { encryptBackup && it.isNotBlank() }
         noteVm.exportBackup(
+            password = pwd,
             onResult = { json ->
                 runCatching {
                     contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) }
                 }
                 busy = false
-                status = "备份已导出"
+                status = if (pwd != null) "加密备份已导出" else "备份已导出"
             },
             onError = {
                 busy = false
@@ -96,8 +102,16 @@ fun SettingsScreen(
             status = "导入文件为空"
             return@rememberLauncherForActivityResult
         }
+        val looksEncrypted = com.yunke.ainote.security.Crypto.isEncryptedBlob(json.trim())
+        val pwd = backupPassword.trim().takeIf { looksEncrypted }
+        if (looksEncrypted && pwd.isNullOrBlank()) {
+            busy = false
+            status = "该备份已加密，请在下方填写备份口令后再导入"
+            return@rememberLauncherForActivityResult
+        }
         noteVm.importBackup(
             json = json,
+            password = pwd,
             onDone = { count ->
                 busy = false
                 status = "已导入 $count 条笔记"
@@ -147,6 +161,15 @@ fun SettingsScreen(
                     label = item.label,
                     selected = fontScale == item,
                     onClick = { onFontScaleChange(item) },
+                )
+            }
+
+            Text("字体族", style = MaterialTheme.typography.titleMedium)
+            com.yunke.ainote.ui.theme.FontFamilyChoice.entries.forEach { item ->
+                RowChoice(
+                    label = item.label,
+                    selected = fontFamily == item,
+                    onClick = { onFontFamilyChange(item) },
                 )
             }
 
@@ -265,8 +288,33 @@ fun SettingsScreen(
             }
 
             Text("数据备份", style = MaterialTheme.typography.titleMedium)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Checkbox(
+                    checked = encryptBackup,
+                    onCheckedChange = { encryptBackup = it },
+                )
+                Text("加密备份（导出/导入均需口令）", style = MaterialTheme.typography.bodyLarge)
+            }
+            if (encryptBackup) {
+                OutlinedTextField(
+                    value = backupPassword,
+                    onValueChange = { backupPassword = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("备份口令（至少 4 位）") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
+                    if (encryptBackup && backupPassword.trim().length < 4) {
+                        status = "加密备份口令至少 4 位"
+                        return@OutlinedButton
+                    }
                     val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.getDefault()).format(Date())
                     exportLauncher.launch("yunjian-backup-$stamp.json")
                 }) { Text("导出备份") }

@@ -12,6 +12,7 @@ enum class MainTab(val label: String) {
 enum class Secondary(val label: String) {
     Chat("AI 对话"),
     Folders("文件夹"),
+    Calendar("日历"),
     Trash("最近删除"),
     Settings("设置"),
     Logs("运行日志"),

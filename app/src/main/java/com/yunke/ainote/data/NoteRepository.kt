@@ -1,5 +1,6 @@
 package com.yunke.ainote.data
 
+import com.yunke.ainote.security.Crypto
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -141,6 +142,91 @@ class NoteRepository(private val dao: NoteDao) {
 
     private fun String.lineFirstOrNull(): String? =
         this.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(20)?.ifBlank { null }
+
+    /**
+     * 保存时按 [locked] 决定是否加密：加锁且口令可用时，正文/子项/标题经 AES-GCM 密封，
+     * 落库 isEncrypted=true；未加锁或口令不可用时按明文落库。返回笔记 ID。
+     */
+    suspend fun saveTypedSecured(
+        type: String,
+        title: String,
+        body: String,
+        itemsJson: String?,
+        folderId: String?,
+        reminderAt: Long?,
+        locked: Boolean,
+        existing: NoteEntity?,
+        secret: String?,
+    ): String {
+        val wantEncrypt = locked && !secret.isNullOrBlank()
+        val now = System.currentTimeMillis()
+        val safeTitle = title.ifBlank { body.lineFirstOrNull() ?: "无标题" }
+
+        fun seal(text: String): String =
+            if (wantEncrypt) Crypto.encrypt(text, secret!!) else text
+        fun sealJson(json: String?): String? =
+            if (wantEncrypt && !json.isNullOrBlank()) Crypto.encrypt(json, secret!!) else json
+
+        val rawBody = seal(body)
+        val storedTitle = seal(safeTitle)
+        val storedItems = sealJson(itemsJson)
+
+        if (existing == null) {
+            val noteId = UUID.randomUUID().toString()
+            dao.upsert(
+                NoteEntity(
+                    id = noteId,
+                    rawText = rawBody,
+                    title = storedTitle,
+                    type = type,
+                    itemsJson = storedItems,
+                    folderId = folderId,
+                    reminderAt = reminderAt,
+                    locked = locked,
+                    isEncrypted = wantEncrypt,
+                    source = "text",
+                    createdAt = now,
+                    updatedAt = now,
+                ),
+            )
+            return noteId
+        } else {
+            if (existing.rawText != rawBody) {
+                dao.insertRevision(
+                    RevisionEntity(
+                        id = UUID.randomUUID().toString(),
+                        noteId = existing.id,
+                        content = existing.rawText,
+                        createdAt = now,
+                        reason = "edit",
+                    ),
+                )
+            }
+            dao.upsert(
+                existing.copy(
+                    rawText = rawBody,
+                    title = storedTitle,
+                    type = type,
+                    itemsJson = storedItems,
+                    folderId = folderId ?: existing.folderId,
+                    reminderAt = reminderAt,
+                    locked = locked,
+                    isEncrypted = wantEncrypt,
+                    updatedAt = now,
+                ),
+            )
+            return existing.id
+        }
+    }
+
+    /** 解密一条已加密笔记；口令错误或未加密时返回 null。 */
+    fun decryptNote(note: NoteEntity, secret: String): NoteEntity? {
+        if (!note.isEncrypted || !Crypto.isEncryptedBlob(note.rawText)) return null
+        val body = Crypto.decrypt(note.rawText, secret) ?: return null
+        val title = note.title?.let { Crypto.decrypt(it, secret) }
+        val items = note.itemsJson?.let { Crypto.decrypt(it, secret) }
+        return note.copy(rawText = body, title = title, itemsJson = items)
+    }
 
     /** AI 从对话中抽取后直接入库：标题 + 正文 + 结构化字段；返回新笔记 ID。 */
     suspend fun saveExtracted(

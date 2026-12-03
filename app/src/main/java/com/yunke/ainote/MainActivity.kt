@@ -29,6 +29,7 @@ import com.yunke.ainote.data.NoteEntity
 import com.yunke.ainote.data.NoteType
 import com.yunke.ainote.data.toItems
 import com.yunke.ainote.settings.SettingsStore
+import com.yunke.ainote.ui.CalendarScreen
 import com.yunke.ainote.ui.ChatScreen
 import com.yunke.ainote.ui.ChatViewModel
 import com.yunke.ainote.ui.DocsScreen
@@ -45,6 +46,7 @@ import com.yunke.ainote.ui.TrashScreen
 import com.yunke.ainote.ui.nav.MainTab
 import com.yunke.ainote.ui.nav.Secondary
 import com.yunke.ainote.update.UpdateViewModel
+import com.yunke.ainote.ui.theme.FontFamilyChoice
 import com.yunke.ainote.ui.theme.FontScale
 import com.yunke.ainote.ui.theme.ThemeMode
 import com.yunke.ainote.ui.theme.YunKeTheme
@@ -73,7 +75,10 @@ class MainActivity : ComponentActivity() {
             var fontScale by rememberSaveable {
                 mutableStateOf(FontScale.fromName(store.fontScale))
             }
-            YunKeTheme(mode = themeMode, fontScale = fontScale) {
+            var fontFamily by rememberSaveable {
+                mutableStateOf(FontFamilyChoice.fromName(store.fontFamily))
+            }
+            YunKeTheme(mode = themeMode, fontScale = fontScale, fontFamily = fontFamily) {
                 var tab by remember { mutableStateOf(MainTab.Notes) }
                 var secondary by remember { mutableStateOf<Secondary?>(null) }
                 var autoSync by rememberSaveable { mutableStateOf(store.autoSync) }
@@ -230,6 +235,15 @@ class MainActivity : ComponentActivity() {
                                 onBack = { secondary = null },
                             )
 
+                            Secondary.Calendar -> CalendarScreen(
+                                notes = notes,
+                                onOpen = {
+                                    editingNew = false
+                                    editTarget = it
+                                },
+                                onBack = { secondary = null },
+                            )
+
                             Secondary.Trash -> TrashScreen(
                                 trash = trash,
                                 onRestore = { vm.restore(it) },
@@ -247,6 +261,11 @@ class MainActivity : ComponentActivity() {
                                 onFontScaleChange = {
                                     fontScale = it
                                     store.fontScale = it.name
+                                },
+                                fontFamily = fontFamily,
+                                onFontFamilyChange = {
+                                    fontFamily = it
+                                    store.fontFamily = it.name
                                 },
                                 updateVm = updateVm,
                                 noteVm = vm,
@@ -269,14 +288,31 @@ class MainActivity : ComponentActivity() {
 
                 if (editingNew || editTarget != null) {
                     val note = editTarget
+                    val decrypted = note?.let { if (it.isEncrypted) vm.decryptNote(it) else it }
+                    val lockedBlocked = note != null && note.isEncrypted && decrypted == null
                     val revs = if (note != null) {
                         vm.revisions(note.id)
                             .collectAsStateWithLifecycle(initialValue = emptyList()).value
                     } else {
                         emptyList()
                     }
+                    if (lockedBlocked) {
+                        LockGate(
+                            title = "解锁此加密笔记",
+                            onVerify = { store.verifyLockPin(it) },
+                            onUnlocked = {
+                                val plain = note?.let { vm.decryptNote(it) }
+                                editTarget = plain ?: note
+                            },
+                            onBack = {
+                                editingNew = false
+                                editTarget = null
+                            },
+                        )
+                    } else {
                     NoteEditScreen(
                         existing = note,
+                        decrypted = decrypted,
                         revisions = revs,
                         folders = folders,
                         onBack = {
@@ -299,6 +335,7 @@ class MainActivity : ComponentActivity() {
                             editTarget = null
                         },
                     )
+                    }
                 }
             }
         }

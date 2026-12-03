@@ -170,7 +170,7 @@ fun NoteListScreen(
                                         )
                                     }
                                     Text(
-                                        noteSubtitle(note),
+                                        if (note.isEncrypted) "已加密，点开后验证密码查看" else noteSubtitle(note),
                                         style = MaterialTheme.typography.bodyMedium,
                                         maxLines = 3,
                                         overflow = TextOverflow.Ellipsis,

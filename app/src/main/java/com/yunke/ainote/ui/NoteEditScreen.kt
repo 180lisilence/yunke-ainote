@@ -56,19 +56,22 @@ fun NoteEditScreen(
     existing: NoteEntity?,
     revisions: List<RevisionEntity>,
     folders: List<FolderEntity>,
+    /** 已解密后的明文实体（existing 为密文时传入明文版本）；无解密则为 null。 */
+    decrypted: NoteEntity? = null,
     onBack: () -> Unit,
     onSave: (type: String, title: String, body: String, itemsJson: String?, folderId: String?, reminderAt: Long?, locked: Boolean, existing: NoteEntity?) -> Unit,
     onDelete: (String) -> Unit,
 ) {
-    var title by remember { mutableStateOf(existing?.title ?: "") }
-    var body by remember { mutableStateOf(existing?.rawText ?: "") }
-    var type by remember { mutableStateOf(NoteType.fromKey(existing?.type)) }
-    var folderId by remember { mutableStateOf(existing?.folderId) }
+    val source = decrypted ?: existing
+    var title by remember { mutableStateOf(source?.title ?: "") }
+    var body by remember { mutableStateOf(source?.rawText ?: "") }
+    var type by remember { mutableStateOf(NoteType.fromKey(source?.type)) }
+    var folderId by remember { mutableStateOf(source?.folderId) }
     var folderMenuOpen by remember { mutableStateOf(false) }
-    var reminderAt by remember { mutableStateOf(existing?.reminderAt) }
-    var locked by remember { mutableStateOf(existing?.locked ?: false) }
+    var reminderAt by remember { mutableStateOf(source?.reminderAt) }
+    var locked by remember { mutableStateOf(source?.locked ?: false) }
     var showTimePicker by remember { mutableStateOf(false) }
-    val items = remember { mutableStateListOf<ItemPayload>().apply { addAll(existing?.itemsJson.toItems()) } }
+    val items = remember { mutableStateListOf<ItemPayload>().apply { addAll(source?.itemsJson.toItems()) } }
     var typeMenuOpen by remember { mutableStateOf(false) }
 
     val usesItems = type in itemTypes
@@ -76,15 +79,15 @@ fun NoteEditScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (existing == null) "新建${type.label}" else "编辑${type.label}") },
+                title = { Text(if (source == null) "新建${type.label}" else "编辑${type.label}") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Outlined.ArrowBack, contentDescription = "返回")
                     }
                 },
                 actions = {
-                    if (existing != null) {
-                        IconButton(onClick = { onDelete(existing.id) }) {
+                    if (source != null) {
+                        IconButton(onClick = { onDelete(source.id) }) {
                             Icon(Icons.Outlined.Delete, contentDescription = "删除")
                         }
                     }
@@ -96,8 +99,7 @@ fun NoteEditScreen(
                                 ?: cleanItems.firstOrNull()?.text?.trim()?.take(20)
                                 ?: "无标题"
                         }
-                        onSave(type.key, safeTitle, body.trim(), itemsJson, folderId, reminderAt, locked, existing)
-                    }) { Text("保存") }
+                        onSave(type.key, safeTitle, body.trim(), itemsJson, folderId, reminderAt, locked, existing)                    }) { Text("保存") }
                 },
             )
         },
