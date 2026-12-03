@@ -10,7 +10,7 @@ package com.yunke.ainote.settings
 object Endpoints {
     /** 更新清单默认主站。 */
     const val DEFAULT_MANIFEST_URL =
-        "https://lizyi.asia:8443/updater/manifest.json"
+        "http://59.110.105.227:8081/updater/manifest.json"
 
     /** 端侧模型默认主站。 */
     const val DEFAULT_MODEL_URL =
