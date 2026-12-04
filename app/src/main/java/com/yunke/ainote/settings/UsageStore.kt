@@ -12,11 +12,11 @@ data class UsageRecord(
 )
 
 data class UsageSnapshot(
-    val totalPrompt: Int,
-    val totalCompletion: Int,
+    val totalPrompt: Long,
+    val totalCompletion: Long,
     val recent: List<UsageRecord>,
 ) {
-    val totalTokens: Int get() = totalPrompt + totalCompletion
+    val totalTokens: Long get() = totalPrompt + totalCompletion
 }
 
 /** 本地用量统计：累计 tokens + 最近请求记录（仅存本机）。 */
@@ -26,23 +26,23 @@ class UsageStore(context: Context) {
 
     @Synchronized
     fun record(model: String, promptTokens: Int, completionTokens: Int) {
-        val totalPrompt = sp.getInt(KEY_TOTAL_PROMPT, 0) + promptTokens
-        val totalCompletion = sp.getInt(KEY_TOTAL_COMPLETION, 0) + completionTokens
+        val totalPrompt = sp.getLong(KEY_TOTAL_PROMPT, 0) + promptTokens
+        val totalCompletion = sp.getLong(KEY_TOTAL_COMPLETION, 0) + completionTokens
 
         val recent = currentRecent().toMutableList()
         recent.add(0, UsageRecord(model, System.currentTimeMillis(), promptTokens, completionTokens))
         while (recent.size > MAX_RECENT) recent.removeAt(recent.size - 1)
 
         sp.edit()
-            .putInt(KEY_TOTAL_PROMPT, totalPrompt)
-            .putInt(KEY_TOTAL_COMPLETION, totalCompletion)
+            .putLong(KEY_TOTAL_PROMPT, totalPrompt)
+            .putLong(KEY_TOTAL_COMPLETION, totalCompletion)
             .putString(KEY_RECENT, encode(recent))
             .apply()
     }
 
     fun snapshot(): UsageSnapshot = UsageSnapshot(
-        totalPrompt = sp.getInt(KEY_TOTAL_PROMPT, 0),
-        totalCompletion = sp.getInt(KEY_TOTAL_COMPLETION, 0),
+        totalPrompt = sp.getLong(KEY_TOTAL_PROMPT, 0),
+        totalCompletion = sp.getLong(KEY_TOTAL_COMPLETION, 0),
         recent = currentRecent(),
     )
 

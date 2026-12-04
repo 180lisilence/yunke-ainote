@@ -40,9 +40,9 @@ interface NoteDao {
     suspend fun getById(id: String): NoteEntity?
 
     @Query("SELECT * FROM notes WHERE deletedAt IS NULL AND " +
-        "(rawText LIKE :q OR title LIKE :q OR cleanedText LIKE :q OR tags LIKE :q " +
-        "OR people LIKE :q OR places LIKE :q OR summary LIKE :q OR mood LIKE :q " +
-        "OR todo LIKE :q OR itemsJson LIKE :q) " +
+        "(rawText LIKE :q ESCAPE '\\' OR title LIKE :q ESCAPE '\\' OR cleanedText LIKE :q ESCAPE '\\' OR tags LIKE :q ESCAPE '\\' " +
+        "OR people LIKE :q ESCAPE '\\' OR places LIKE :q ESCAPE '\\' OR summary LIKE :q ESCAPE '\\' OR mood LIKE :q ESCAPE '\\' " +
+        "OR todo LIKE :q ESCAPE '\\' OR itemsJson LIKE :q ESCAPE '\\') " +
         "ORDER BY isPinned DESC, updatedAt DESC LIMIT :limit")
     suspend fun search(q: String, limit: Int): List<NoteEntity>
 
@@ -67,7 +67,8 @@ interface NoteDao {
     @Query("UPDATE notes SET isPinned = :pinned, updatedAt = :ts WHERE id = :id")
     suspend fun setPinned(id: String, pinned: Boolean, ts: Long)
 
-    @Query("SELECT * FROM notes ORDER BY updatedAt ASC")
+    /** 导出活动笔记；回收站（已软删）不纳入备份。 */
+    @Query("SELECT * FROM notes WHERE deletedAt IS NULL ORDER BY updatedAt ASC")
     suspend fun exportAll(): List<NoteEntity>
 
     @Query("SELECT * FROM folders ORDER BY createdAt ASC")

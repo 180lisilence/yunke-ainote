@@ -11,8 +11,9 @@ data class RemoteConfig(
     val apiKey: String,
     val modelName: String,
 ) {
+    /** 未开启鉴权的本地/私有端点 apiKey 可留空；仅要求地址与模型名齐备。 */
     val isReady: Boolean
-        get() = baseUrl.isNotBlank() && apiKey.isNotBlank() && modelName.isNotBlank()
+        get() = baseUrl.isNotBlank() && modelName.isNotBlank()
 
     companion object {
         const val DEFAULT_BASE = "https://api.deepseek.com/v1"

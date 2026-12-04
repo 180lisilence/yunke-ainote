@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
 import com.yunke.ainote.settings.SettingsStore
+import com.yunke.ainote.log.AppLog
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -44,10 +45,12 @@ class UpdateChecker(private val context: Context) {
             context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()
         }.getOrDefault(0)
 
-        val text = fetchManifestText() ?: return null
+        val text = fetchManifestText()
+            ?: throw IllegalStateException("更新清单暂时不可达，或所有来源验签未通过")
 
-        val root = runCatching { JSONObject(text) }.getOrNull() ?: return null
-        val apps = root.optJSONArray("apps") ?: return null
+        val root = runCatching { JSONObject(text) }.getOrNull()
+            ?: throw IllegalStateException("更新清单解析失败")
+        val apps = root.optJSONArray("apps") ?: throw IllegalStateException("更新清单缺少 apps 段")
         var target: JSONObject? = null
         for (i in 0 until apps.length()) {
             val item = apps.optJSONObject(i) ?: continue
@@ -72,28 +75,66 @@ class UpdateChecker(private val context: Context) {
         )
     }
 
-    /** 按兜底顺序依次请求清单端点，任一 2xx 且正文非空即返回；全部失败返回 null。 */
+    /**
+     * 按兜底顺序依次请求清单端点：拉取正文 raw 字节与对应 .sig 签名，
+     * 验签通过才采用该源；无签名或验签失败的源跳过。全部不可信返回 null。
+     */
     private fun fetchManifestText(): String? {
         for (url in store.manifestUrls()) {
-            val conn = runCatching { URL(url).openConnection() as HttpURLConnection }.getOrNull()
-                ?: continue
-            conn.apply {
-                requestMethod = "GET"
-                connectTimeout = 12000
-                readTimeout = 15000
-                setRequestProperty("Accept", "application/json")
+            val bodyBytes = fetchBytes(url) ?: continue
+            val sig = fetchSignature("$url.sig")
+            if (sig == null) {
+                AppLog.w("Update", "清单缺少签名：$url")
+                continue
             }
-            try {
-                val code = conn.responseCode
-                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
-                conn.disconnect()
-                if (code in 200..299 && body.isNotBlank()) return body
-            } catch (_: Exception) {
-                conn.disconnect()
+            if (!ManifestVerifier.verify(bodyBytes, sig)) {
+                AppLog.w("Update", "清单验签失败：$url")
+                continue
             }
+            return String(bodyBytes, Charsets.UTF_8)
         }
         return null
+    }
+
+    private fun fetchBytes(url: String): ByteArray? {
+        val conn = runCatching { URL(url).openConnection() as HttpURLConnection }.getOrNull()
+            ?: return null
+        conn.apply {
+            requestMethod = "GET"
+            connectTimeout = 12000
+            readTimeout = 15000
+            setRequestProperty("Accept", "application/json")
+        }
+        return try {
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
+            if (code in 200..299 && bytes.isNotEmpty()) bytes else null
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun fetchSignature(sigUrl: String): ByteArray? {
+        val conn = runCatching { URL(sigUrl).openConnection() as HttpURLConnection }.getOrNull()
+            ?: return null
+        conn.apply {
+            requestMethod = "GET"
+            connectTimeout = 8000
+            readTimeout = 10000
+        }
+        return try {
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
+            if (code in 200..299 && bytes.isNotEmpty()) bytes else null
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn.disconnect()
+        }
     }
 
     /** 下载 APK 到应用私有缓存，返回文件；失败抛异常。支持断点续传由服务端保证。 */
@@ -129,6 +170,10 @@ class UpdateChecker(private val context: Context) {
         }
         conn.disconnect()
 
+        if (info.size > 0 && tmp.length() != info.size) {
+            tmp.delete()
+            throw IllegalStateException("安装包体积不符（期望 ${info.size}，实际 ${tmp.length()}）")
+        }
         if (info.sha256.isNotBlank()) {
             val actual = sha256(tmp)
             if (actual != info.sha256) {

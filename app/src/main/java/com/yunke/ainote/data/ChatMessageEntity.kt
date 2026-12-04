@@ -10,6 +10,7 @@ data class ChatMessageEntity(
     val sessionId: String,
     val role: String,       // user / assistant
     val content: String,
+    val reasoning: String? = null,
     val refs: String? = null,
     val createdAt: Long,
 )

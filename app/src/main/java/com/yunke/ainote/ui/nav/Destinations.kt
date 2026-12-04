@@ -1,9 +1,10 @@
 package com.yunke.ainote.ui.nav
 
-/** 底部主导航 Tab，对标竞品四栏：笔记 / 待办 / 文档 / 我的。 */
+/** 底部主导航 Tab：笔记 / 待办 / 导图(中间) / 文档 / 我的。 */
 enum class MainTab(val label: String) {
     Notes("笔记"),
     Todo("待办"),
+    Mind("导图"),
     Docs("文档"),
     Profile("我的"),
 }

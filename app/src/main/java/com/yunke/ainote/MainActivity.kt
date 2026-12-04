@@ -36,6 +36,7 @@ import com.yunke.ainote.ui.DocsScreen
 import com.yunke.ainote.ui.FolderScreen
 import com.yunke.ainote.ui.LockGate
 import com.yunke.ainote.ui.LogScreen
+import com.yunke.ainote.ui.MindMapScreen
 import com.yunke.ainote.ui.NoteEditScreen
 import com.yunke.ainote.ui.NoteListScreen
 import com.yunke.ainote.ui.NoteViewModel
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
@@ -105,6 +107,7 @@ class MainActivity : ComponentActivity() {
                 val builtinStatus by chatVm.builtinStatus.collectAsStateWithLifecycle()
                 val builtinProgress by chatVm.builtinProgress.collectAsStateWithLifecycle()
                 val lastError by chatVm.lastError.collectAsStateWithLifecycle()
+                val isSending by chatVm.isSending.collectAsStateWithLifecycle()
 
                 if (!unlocked) {
                     LockGate(onVerify = { store.verifyLockPin(it) }, onUnlocked = { unlocked = true })
@@ -163,6 +166,15 @@ class MainActivity : ComponentActivity() {
                                     onToggleAll = { note, done -> vm.setTodoAllDone(note.id, done) },
                                 )
 
+                                MainTab.Mind -> MindMapScreen(
+                                    notes = notes,
+                                    decrypt = { vm.decryptNote(it) },
+                                    onOpenNote = {
+                                        editingNew = false
+                                        editTarget = it
+                                    },
+                                )
+
                                 MainTab.Docs -> DocsScreen(
                                     attachments = attachments,
                                     onAddUri = { uri ->
@@ -218,6 +230,7 @@ class MainActivity : ComponentActivity() {
                                 onClearUsage = { chatVm.clearUsage() },
                                 onBack = { secondary = null },
                                 onSend = { chatVm.send(it) },
+                                isSending = isSending,
                             )
 
                             Secondary.Folders -> FolderScreen(
@@ -344,6 +357,7 @@ class MainActivity : ComponentActivity() {
     private fun iconFor(tab: MainTab) = when (tab) {
         MainTab.Notes -> Icons.Outlined.List
         MainTab.Todo -> Icons.Outlined.CheckCircle
+        MainTab.Mind -> Icons.Outlined.Hub
         MainTab.Docs -> Icons.Outlined.Description
         MainTab.Profile -> Icons.Outlined.Person
     }

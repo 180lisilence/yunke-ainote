@@ -12,4 +12,8 @@ interface ChatMessageDao {
 
     @Query("SELECT * FROM chat_messages WHERE sessionId = :sessionId ORDER BY createdAt ASC")
     suspend fun loadForSession(sessionId: String): List<ChatMessageEntity>
+
+    /** 仅保留每个会话最近 [keep] 条，超出的最旧记录删除。 */
+    @Query("DELETE FROM chat_messages WHERE sessionId = :sessionId AND id NOT IN (SELECT id FROM chat_messages WHERE sessionId = :sessionId ORDER BY createdAt DESC LIMIT :keep)")
+    suspend fun trimHistory(sessionId: String, keep: Int)
 }

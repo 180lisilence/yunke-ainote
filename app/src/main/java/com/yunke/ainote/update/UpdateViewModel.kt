@@ -35,11 +35,20 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value is UiState.Checking || _state.value is UiState.Downloading) return
         _state.value = UiState.Checking
         viewModelScope.launch(Dispatchers.IO) {
-            val info = runCatching { checker.check() }.getOrNull()
+            val result = runCatching { checker.check() }
             when {
-                info != null -> _state.value = UiState.Available(info)
-                manual -> _state.value = UiState.Failed("当前已是最新版本")
-                else -> _state.value = UiState.Idle
+                result.isSuccess -> {
+                    val info = result.getOrNull()
+                    when {
+                        info != null -> _state.value = UiState.Available(info)
+                        manual -> _state.value = UiState.Failed("当前已是最新版本")
+                        else -> _state.value = UiState.Idle
+                    }
+                }
+                else -> {
+                    AppLog.e("Update", "更新检查失败", result.exceptionOrNull())
+                    _state.value = UiState.Failed("更新检查失败：网络或清单不可用")
+                }
             }
         }
     }

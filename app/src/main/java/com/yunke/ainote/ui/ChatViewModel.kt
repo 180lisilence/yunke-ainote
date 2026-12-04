@@ -69,6 +69,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val _usage = MutableStateFlow(usageStore.snapshot())
     val usage: StateFlow<UsageSnapshot> = _usage.asStateFlow()
 
+    /** 是否有一轮回复进行中，用于禁止重复发送。 */
+    private val _isSending = MutableStateFlow(false)
+    val isSending: StateFlow<Boolean> = _isSending.asStateFlow()
+
     init {
         refreshModels()
         loadHistory()
@@ -135,34 +139,45 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     fun send(text: String) {
         val trimmed = text.trim()
-        if (trimmed.isEmpty()) return
+        if (trimmed.isEmpty() || _isSending.value) return
 
-        // 本轮之前的历史（此时列表尚未加入本轮消息）
         val history = recentHistory(skipLastUser = false)
-
         val userMsg = ChatMessage(role = "user", content = trimmed)
         val replyMsg = ChatMessage(role = "assistant", content = "")
         val replyId = replyMsg.id
         _messages.update { it + userMsg + replyMsg }
 
         viewModelScope.launch(Dispatchers.IO) {
-            persist(userMsg)
+            try {
+                runSend(userMsg, history, replyId)
+            } finally {
+                _isSending.value = false
+            }
+        }
+    }
+
+    private suspend fun runSend(
+        userMsg: ChatMessage,
+        history: List<ChatMessage>,
+        replyId: String,
+    ) {
+        persist(userMsg)
 
             // 1) 抽取待记事项入库（失败不阻塞）；纯问候/闲聊跳过抽取，省一次慢推理
-            val saved = if (isChitchat(trimmed)) null
-                else runCatching { extractAndSave(trimmed) }.getOrNull()
+            val saved = if (isChitchat(userMsg.content)) null
+                else runCatching { extractAndSave(userMsg.content) }.getOrNull()
 
             // 2) 检索本地笔记作为问答证据；排除本轮刚存的本条，不把自己当依据
             val evidence = runCatching {
-                repository.searchNotes(trimmed).filterNot { it.id == saved?.id }
+                repository.searchNotes(userMsg.content).filterNot { it.id == saved?.id }
             }.getOrDefault(emptyList())
-            val qaPrompt = buildQaPrompt(trimmed, evidence, history)
+            val qaPrompt = buildQaPrompt(userMsg.content, evidence, history)
 
             val p = _params.value
             val systemPrompt = Presets.compose(p)
-            // 云端原生 messages 历史（role/content），用于多轮上下文
+            // 云端原生 messages 历史（role/content）；剥离落库提示等内部后缀
             val remoteHistory = history.mapNotNull { m ->
-                val c = m.content.take(300)
+                val c = cleanForContext(m.content).take(300)
                 if (c.isBlank()) null else m.role to c
             }
 
@@ -190,7 +205,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         if (!cfg.isReady) throw IllegalStateException("云端未配置")
                         if (p.streamEnabled) {
                             var lastReasoning: String? = null
-                            usage = runCatching {
+                            val streamResult = runCatching {
                                 remoteClient.chatStream(
                                     cfg, systemPrompt, qaPrompt,
                                     p.temperature, p.maxTokens, remoteHistory,
@@ -198,7 +213,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                                     lastReasoning = r.ifBlank { null }
                                     updateMessage(replyId) { it.copy(content = c, reasoning = lastReasoning) }
                                 }
-                            }.getOrNull()
+                            }
+                            usage = streamResult.getOrNull()
+                            // 流式中断/超时/HTTP 错误必须透出，不能静默留下空白或半截回复
+                            streamResult.exceptionOrNull()?.let { throw it }
                             reply = _messages.value.firstOrNull { it.id == replyId }?.content ?: ""
                             reasoning = lastReasoning
                         } else {
@@ -211,21 +229,23 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } catch (t: Throwable) {
                 AppLog.e("Chat", "推理失败", t)
-                reply = "[推理失败] 请移步至日志页面查看详情"
+                val partial = _messages.value.firstOrNull { it.id == replyId }?.content?.trim().orEmpty()
+                val reason = friendlyError(t)
+                reply = if (partial.isNotBlank()) "$partial\n⚠️ 回复中断：$reason"
+                else "[推理失败] $reason"
             }
 
-            val sources = evidence.map { noteTitleOf(it) }.distinct()
-            val finalReply = buildFinalReply(reply, saved?.note?.title, sources)
+            val finalReply = buildFinalReply(reply, saved?.note?.title)
             updateMessage(replyId) { it.copy(content = finalReply, reasoning = reasoning) }
 
-            val persisted = _messages.value.firstOrNull { it.id == replyId } ?: replyMsg
+            val persisted = _messages.value.firstOrNull { it.id == replyId }
+                ?: ChatMessage(role = "assistant", content = reply, reasoning = reasoning)
             persist(persisted)
 
             usage?.let {
                 usageStore.record(it.model, it.promptTokens, it.completionTokens)
                 refreshUsage()
             }
-        }
     }
 
     private fun updateMessage(id: String, transform: (ChatMessage) -> ChatMessage) {
@@ -243,7 +263,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             val cfg = settings.remoteConfig()
             if (!cfg.isReady) throw IllegalStateException("云端未配置")
             val p = _params.value
-            remoteClient.chat(cfg, Presets.compose(p), prompt, emptyList(), p.temperature, p.maxTokens)
+            // 抽取走专用 JSON 契约提示，不叠加人格 system，避免干扰结构化输出
+            remoteClient.chat(cfg, "", prompt, emptyList(), p.temperature, p.maxTokens)
         }
     }
 
@@ -280,7 +301,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             sb.appendLine()
             sb.appendLine("【前文对话】")
             history.forEach { m ->
-                sb.appendLine(if (m.role == "user") "用户：${m.content.take(160)}" else "助手：${m.content.take(160)}")
+                val body = cleanForContext(m.content).take(160)
+                sb.appendLine(if (m.role == "user") "用户：$body" else "助手：$body")
             }
         }
 
@@ -310,14 +332,37 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             "你能做什么", "你会什么", "帮助", "怎么用",
         )
         val lower = t.lowercase()
-        return greetings.any { lower == it || lower.startsWith("$it，") || lower.startsWith("$it ") }
+        return greetings.any { g ->
+            lower == g || Regex("^${Regex.escape(g)}[，, ：:]").containsMatchIn(lower)
+        }
     }
 
-    private fun buildFinalReply(reply: String, savedTitle: String?, sources: List<String>): String {
+    private fun buildFinalReply(reply: String, savedTitle: String?): String {
         var out = reply
         if (savedTitle != null) out += "\n📝 已存入笔记：$savedTitle"
-        if (sources.isNotEmpty()) out += "\n📎 依据：${sources.joinToString("、")}"
         return out
+    }
+
+    /** 剥离回喂上下文时不需要的内部落库/依据提示行，避免污染下一轮对话。 */
+    private fun cleanForContext(content: String): String {
+        val keep = content.lineSequence().filterNot { line ->
+            val l = line.trim()
+            l.startsWith("📝 已存入笔记") || l.startsWith("📎 依据")
+        }.toList()
+        return keep.joinToString("\n").trim()
+    }
+
+    /** 远端/网络异常分类为可展示的短文案，避免把底层堆栈信息抛给用户。 */
+    private fun friendlyError(t: Throwable): String {
+        val raw = t.message?.trim().orEmpty()
+        val reason = when {
+            t is java.net.UnknownHostException -> "无法连接服务器（地址不可达）"
+            t is java.net.SocketTimeoutException -> "连接超时，请检查网络后重试"
+            t is javax.net.ssl.SSLException -> "证书或 TLS 握手失败"
+            raw.isNotBlank() -> raw
+            else -> "未知错误"
+        }
+        return reason.take(120)
     }
 
     /** 把 Qwen3 风格的 `<think>...</think>` 思维链从正文拆出；返回 (思维链, 正文)。 */
@@ -348,9 +393,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun loadHistory() {
         viewModelScope.launch(Dispatchers.IO) {
+            // 仅在列表为空时回填，避免异步结果覆盖会话进行中已发出的消息
+            if (_messages.value.isNotEmpty()) return@launch
             val history = runCatching { chatDao.loadForSession(SESSION_ID) }.getOrDefault(emptyList())
             _messages.value = history.map {
-                val (think, body) = splitThink(it.content)
+                val (think, body) = if (!it.reasoning.isNullOrBlank()) {
+                    it.reasoning to it.content
+                } else {
+                    splitThink(it.content)
+                }
                 ChatMessage(
                     role = it.role,
                     content = body.ifBlank { think ?: it.content },
@@ -369,13 +420,16 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     sessionId = SESSION_ID,
                     role = msg.role,
                     content = msg.content,
+                    reasoning = msg.reasoning,
                     createdAt = msg.timestamp,
                 ),
             )
+            chatDao.trimHistory(SESSION_ID, MAX_HISTORY_PER_SESSION)
         }
     }
 
     companion object {
         private const val SESSION_ID = "default"
+        private const val MAX_HISTORY_PER_SESSION = 200
     }
 }

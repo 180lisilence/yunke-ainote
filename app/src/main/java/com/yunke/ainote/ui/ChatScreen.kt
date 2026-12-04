@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -76,6 +77,7 @@ fun ChatScreen(
     onClearUsage: () -> Unit,
     onBack: () -> Unit,
     onSend: (String) -> Unit,
+    isSending: Boolean = false,
 ) {
     var input by rememberSaveable { mutableStateOf("") }
     var showRemoteDialog by rememberSaveable { mutableStateOf(false) }
@@ -141,12 +143,15 @@ fun ChatScreen(
                     placeholder = { Text("问点什么…") },
                     maxLines = 4,
                 )
-                IconButton(onClick = {
-                    if (input.isNotBlank()) {
-                        onSend(input)
-                        input = ""
+                IconButton(
+                    enabled = !isSending && input.isNotBlank(),
+                    onClick = {
+                        if (input.isNotBlank()) {
+                            onSend(input)
+                            input = ""
+                        }
                     }
-                }) {
+                ) {
                     Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "发送")
                 }
             }
@@ -334,7 +339,7 @@ private fun RemoteConfigDialog(
     var base by rememberSaveable { mutableStateOf(initial.baseUrl) }
     var key by rememberSaveable { mutableStateOf(initial.apiKey) }
     var model by rememberSaveable { mutableStateOf(initial.modelName) }
-    val valid = base.isNotBlank() && key.isNotBlank() && model.isNotBlank()
+    val valid = base.isNotBlank() && model.isNotBlank()
 
     val scope = rememberCoroutineScope()
     val client = remember { RemoteChatClient() }
@@ -473,12 +478,27 @@ private fun MessageBubble(msg: ChatMessage) {
         Column(horizontalAlignment = if (isUser) Alignment.End else Alignment.Start) {
             val reasoning = msg.reasoning
             if (!reasoning.isNullOrBlank()) {
-                Text(
-                    reasoning,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                )
+                var expanded by remember { mutableStateOf(false) }
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) {
+                    TextButton(
+                        onClick = { expanded = !expanded },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) {
+                        Text(
+                            if (expanded) "思维过程 ▾" else "思维过程 ▸",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (expanded) {
+                        Text(
+                            reasoning,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                    }
+                }
             }
             Surface(
                 shape = MaterialTheme.shapes.large,

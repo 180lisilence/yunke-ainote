@@ -19,9 +19,14 @@ class NoteRepository(private val dao: NoteDao) {
     suspend fun searchNotes(query: String, limit: Int = 7): List<NoteEntity> {
         val q = query.trim()
         if (q.isEmpty()) return dao.recent(limit)
-        val hit = dao.search("%$q%", limit)
+        val escaped = escapeLike(q)
+        val hit = dao.search("%$escaped%", limit)
         return hit.ifEmpty { dao.recent(limit) }
     }
+
+    /** 转义 SQLite LIKE 通配符 % _ 与反斜杠，避免被当作模式匹配。 */
+    private fun escapeLike(s: String): String =
+        s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
     /** 新建或更新；更新前把旧正文留一档修订快照。 */
     suspend fun save(rawText: String, existing: NoteEntity?) {
@@ -228,7 +233,7 @@ class NoteRepository(private val dao: NoteDao) {
         return note.copy(rawText = body, title = title, itemsJson = items)
     }
 
-    /** AI 从对话中抽取后直接入库：标题 + 正文 + 结构化字段；返回新笔记 ID。 */
+    /** AI 从对话中抽取后直接入库：标题 + 正文 + 结构化字段；返回新笔记 ID（重复时复用已有 ID）。 */
     suspend fun saveExtracted(
         title: String,
         content: String,
@@ -240,16 +245,23 @@ class NoteRepository(private val dao: NoteDao) {
         eventDate: String? = null,
     ): String {
         val now = System.currentTimeMillis()
-        // 事件日期换算后拼到正文开头；正文不再保留“今天/昨天”等相对词。
+        // 事件日期换算后拼到正文开头；正文已含同日日期（ISO 或中文年月日）时不重复前置。
         val body = when {
-            eventDate != null && !content.startsWith(eventDate) -> "$eventDate，$content"
-            else -> content
+            eventDate.isNullOrBlank() -> content
+            content.startsWith(eventDate) || content.contains(eventDate) -> content
+            Regex("\\d{4}\\s*年\\s*\\d{1,2}\\s*月\\s*\\d{1,2}\\s*日").containsMatchIn(content) -> content
+            else -> "$eventDate，$content"
         }
+        val safeTitle = title.ifBlank { body.take(20) }
+
+        // 重复检测：标题一致或正文前 30 字一致，视为同一条，不重复入库。
+        findDuplicate(safeTitle, body)?.let { return it }
+
         val note = NoteEntity(
             id = UUID.randomUUID().toString(),
             rawText = body,
             cleanedText = body,
-            title = title.ifBlank { body.take(20) },
+            title = safeTitle,
             summary = body.take(60),
             tags = tags,
             people = people,
@@ -262,6 +274,17 @@ class NoteRepository(private val dao: NoteDao) {
         )
         dao.upsert(note)
         return note.id
+    }
+
+    /** 在近期活动笔记中找标题或正文开头一致的重复项；返回其 ID。 */
+    private suspend fun findDuplicate(title: String, body: String): String? {
+        val t = title.trim().lowercase()
+        val head = body.trim().take(30)
+        if (t.isBlank() && head.isBlank()) return null
+        return dao.recent(20).firstOrNull { n ->
+            val nt = n.title?.trim()?.lowercase().orEmpty()
+            (t.isNotBlank() && nt == t) || (head.isNotBlank() && n.rawText.take(30) == head)
+        }?.id
     }
 
     suspend fun delete(id: String) = dao.softDelete(id, System.currentTimeMillis())

@@ -31,40 +31,46 @@ class RemoteChatClient {
             .put("max_tokens", maxTokens)
             .put("stream", false)
 
-        val url = URL(joinUrl(cfg.baseUrl, "/chat/completions"))
+        val url = buildUrl(cfg.baseUrl, "/chat/completions")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15000
             readTimeout = 60000
             setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("Authorization", "Bearer ${cfg.apiKey}")
+            setRequestProperty("Authorization", "Bearer ${cfg.apiKey.ifBlank { "sk-local" }}")
             setRequestProperty("Accept", "application/json")
             doOutput = true
         }
 
-        conn.outputStream.use { os ->
-            os.write(body.toString().toByteArray(Charsets.UTF_8))
+        return try {
+            conn.outputStream.use { os ->
+                os.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
+
+            if (code !in 200..299) {
+                val msg = runCatching {
+                    JSONObject(text).getJSONObject("error").getString("message")
+                }.getOrNull() ?: "HTTP $code"
+                throw RemoteException(msg)
+            }
+
+            val root = JSONObject(text)
+            val choices = root.optJSONArray("choices")
+                ?: throw RemoteException("响应缺少 choices 字段")
+            val first = choices.getJSONObject(0)
+            val message = first.optJSONObject("message")
+            var content = message?.optString("content", "") ?: first.optString("text", "")
+            if (content.isBlank()) {
+                content = message?.optString("reasoning_content", "") ?: ""
+            }
+            content.ifBlank { "（云端返回空内容）" }
+        } finally {
+            conn.disconnect()
         }
-
-        val code = conn.responseCode
-        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-        val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
-        conn.disconnect()
-
-        if (code !in 200..299) {
-            val msg = runCatching {
-                JSONObject(text).getJSONObject("error").getString("message")
-            }.getOrNull() ?: "HTTP $code"
-            throw RemoteException(msg)
-        }
-
-        val root = JSONObject(text)
-        val choices = root.optJSONArray("choices")
-            ?: throw RemoteException("响应缺少 choices 字段")
-        val first = choices.getJSONObject(0)
-        val message = first.optJSONObject("message")
-        val content = message?.optString("content", "") ?: first.optString("text", "")
-        return content.ifBlank { "（云端返回空内容）" }
     }
 
     /**
@@ -72,38 +78,42 @@ class RemoteChatClient {
      * 解析标准响应 data[].id；失败抛 [RemoteException]。
      */
     fun listModels(cfg: RemoteConfig): List<String> {
-        val url = URL(joinUrl(cfg.baseUrl, "/models"))
+        val url = buildUrl(cfg.baseUrl, "/models")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15000
             readTimeout = 30000
-            setRequestProperty("Authorization", "Bearer ${cfg.apiKey}")
+            setRequestProperty("Authorization", "Bearer ${cfg.apiKey.ifBlank { "sk-local" }}")
             setRequestProperty("Accept", "application/json")
             doOutput = false
         }
 
-        val code = conn.responseCode
-        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-        val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
-        conn.disconnect()
+        return try {
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
 
-        if (code !in 200..299) {
-            val msg = runCatching {
-                JSONObject(text).getJSONObject("error").getString("message")
-            }.getOrNull() ?: "HTTP $code"
-            throw RemoteException(msg)
-        }
+            if (code !in 200..299) {
+                val msg = runCatching {
+                    JSONObject(text).getJSONObject("error").getString("message")
+                }.getOrNull() ?: "HTTP $code"
+                throw RemoteException(msg)
+            }
 
-        val root = JSONObject(text)
-        val data = root.optJSONArray("data")
-            ?: throw RemoteException("响应缺少 data 字段")
-        val ids = mutableListOf<String>()
-        for (i in 0 until data.length()) {
-            val id = data.optJSONObject(i)?.optString("id", "") ?: ""
-            if (id.isNotBlank()) ids.add(id)
+            val root = JSONObject(text)
+            val data = root.optJSONArray("data") ?: root.optJSONArray("models")
+                ?: throw RemoteException("响应缺少 data 字段")
+            val ids = mutableListOf<String>()
+            for (i in 0 until data.length()) {
+                val obj = data.optJSONObject(i) ?: continue
+                val id = obj.optString("id", "").ifBlank { obj.optString("name", "") }
+                if (id.isNotBlank()) ids.add(id)
+            }
+            if (ids.isEmpty()) throw RemoteException("端点未返回可用模型")
+            ids.distinct()
+        } finally {
+            conn.disconnect()
         }
-        if (ids.isEmpty()) throw RemoteException("端点未返回可用模型")
-        return ids.distinct()
     }
 
     /**
@@ -127,28 +137,15 @@ class RemoteChatClient {
             .put("max_tokens", maxTokens)
             .put("stream", true)
 
-        val url = URL(joinUrl(cfg.baseUrl, "/chat/completions"))
+        val url = buildUrl(cfg.baseUrl, "/chat/completions")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15000
             readTimeout = 60000
             setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("Authorization", "Bearer ${cfg.apiKey}")
+            setRequestProperty("Authorization", "Bearer ${cfg.apiKey.ifBlank { "sk-local" }}")
             setRequestProperty("Accept", "text/event-stream")
             doOutput = true
-        }
-
-        conn.outputStream.use { os -> os.write(body.toString().toByteArray(Charsets.UTF_8)) }
-
-        val code = conn.responseCode
-        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-        if (code !in 200..299) {
-            val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
-            val msg = runCatching {
-                JSONObject(text).getJSONObject("error").getString("message")
-            }.getOrNull() ?: "HTTP $code"
-            conn.disconnect()
-            throw RemoteException(msg)
         }
 
         var content = ""
@@ -157,42 +154,67 @@ class RemoteChatClient {
         var usageCompletion = 0
         var hasUsage = false
 
-        stream?.bufferedReader()?.useLines { lines ->
-            lines.forEach { line ->
-                if (!line.startsWith("data:")) return@forEach
-                val data = line.removePrefix("data:").trim()
-                if (data.isBlank() || data == "[DONE]") return@forEach
-                runCatching {
-                    val root = JSONObject(data)
-                    root.optJSONObject("usage")?.let { u ->
-                        usagePrompt = u.optInt("prompt_tokens", usagePrompt)
-                        usageCompletion = u.optInt("completion_tokens", usageCompletion)
-                        hasUsage = true
-                    }
-                    val choices = root.optJSONArray("choices") ?: return@runCatching
-                    if (choices.length() > 0) {
-                        val first = choices.getJSONObject(0)
-                        val delta = first.optJSONObject("delta")
-                            ?: first.optJSONObject("message")
-                        delta?.let { d ->
-                            content += d.optString("content", "")
-                            reasoning += d.optString("reasoning_content", "")
+        try {
+            conn.outputStream.use { os -> os.write(body.toString().toByteArray(Charsets.UTF_8)) }
+
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            if (code !in 200..299) {
+                val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
+                val msg = runCatching {
+                    JSONObject(text).getJSONObject("error").getString("message")
+                }.getOrNull() ?: "HTTP $code"
+                throw RemoteException(msg)
+            }
+
+            stream?.bufferedReader()?.useLines { lines ->
+                lines.forEach { line ->
+                    if (!line.startsWith("data:")) return@forEach
+                    val data = line.removePrefix("data:").trim()
+                    if (data.isBlank() || data == "[DONE]") return@forEach
+                    runCatching {
+                        val root = JSONObject(data)
+                        root.optJSONObject("usage")?.let { u ->
+                            usagePrompt = u.optInt("prompt_tokens", usagePrompt)
+                            usageCompletion = u.optInt("completion_tokens", usageCompletion)
+                            hasUsage = true
                         }
-                        onDelta(content, reasoning)
+                        val choices = root.optJSONArray("choices") ?: return@runCatching
+                        if (choices.length() > 0) {
+                            val first = choices.getJSONObject(0)
+                            val delta = first.optJSONObject("delta")
+                                ?: first.optJSONObject("message")
+                            delta?.let { d ->
+                                content += d.optString("content", "")
+                                reasoning += d.optString("reasoning_content", "")
+                            }
+                            onDelta(content, reasoning)
+                        }
                     }
                 }
             }
+        } finally {
+            conn.disconnect()
         }
-        conn.disconnect()
 
         return if (hasUsage) {
             UsageRecord(cfg.modelName, System.currentTimeMillis(), usagePrompt, usageCompletion)
         } else null
     }
 
-    private fun joinUrl(base: String, path: String): String {
-        val b = base.trim().removeSuffix("/")
-        return if (b.endsWith(path)) b else b + path
+    /** 归一化 baseUrl：去尾斜杠；缺协议时按本地自监听场景补 http://。 */
+    private fun normalizeBase(raw: String): String {
+        var b = raw.trim().removeSuffix("/")
+        if (b.isBlank()) return b
+        if (!b.startsWith("http://") && !b.startsWith("https://")) b = "http://$b"
+        return b
+    }
+
+    private fun buildUrl(base: String, path: String): URL {
+        val b = normalizeBase(base)
+        val full = if (b.endsWith(path)) b else b + path
+        return runCatching { URL(full) }
+            .getOrElse { throw RemoteException("接口地址格式不正确：$base") }
     }
 
     /** 组装 OpenAI 原生 messages 数组：system + 历史多轮 + 本轮用户。 */

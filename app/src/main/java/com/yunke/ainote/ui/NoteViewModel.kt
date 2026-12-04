@@ -182,7 +182,8 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                     } }))
                     put("chatMessages", org.json.JSONArray(data.chatMessages.map { org.json.JSONObject().apply {
                         put("id", it.id); put("sessionId", it.sessionId); put("role", it.role)
-                        put("content", it.content); put("refs", it.refs); put("createdAt", it.createdAt)
+                        put("content", it.content); put("reasoning", it.reasoning)
+                        put("refs", it.refs); put("createdAt", it.createdAt)
                     } }))
                 }
                 val envelope = org.json.JSONObject().apply {
@@ -222,6 +223,10 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                 val schema = root.optInt("schema", 1)
                 if (schema > BACKUP_SCHEMA) {
                     throw IllegalArgumentException("备份版本过新（schema $schema），请升级应用后再导入")
+                }
+                val appTag = root.optString("app", "")
+                if (appTag.isNotBlank() && appTag != PACKAGE) {
+                    throw IllegalArgumentException("备份不属于本应用（$appTag），无法导入")
                 }
                 val payload = root.optJSONObject("data") ?: root
                 val checksum = root.optString("checksum", "")
@@ -290,6 +295,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                             id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
                             sessionId = o.optString("sessionId", "default"),
                             role = o.optString("role", "user"), content = o.optString("content", ""),
+                            reasoning = o.optString("reasoning").ifBlank { null },
                             refs = o.optString("refs").ifBlank { null }, createdAt = o.optLong("createdAt", 0),
                         )
                     }

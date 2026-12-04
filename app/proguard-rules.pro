@@ -7,6 +7,13 @@
 # Room 实体与 DAO 保留
 -keep class com.yunke.ainote.data.** { *; }
 
+# 保留枚举常量名与 values/valueOf，避免 R8 重命名后 valueOf 反查失败
+-keepclassmembers enum com.yunke.ainote.settings.ChannelType {
+    <fields>;
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+
 # 四大组件：Manifest 反射实例化，保留类名与无参构造
 -keep class com.yunke.ainote.widget.NoteWidgetProvider
 -keep class com.yunke.ainote.reminder.ReminderReceiver
