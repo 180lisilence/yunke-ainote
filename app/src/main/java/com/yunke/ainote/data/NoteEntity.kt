@@ -37,6 +37,10 @@ data class NoteEntity(
     val locked: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
+    /** 最近一次打开时间戳；null 表示从未回看。 */
+    val lastOpenedAt: Long? = null,
+    /** 累计打开次数，用于久未回看打分。 */
+    val accessCount: Int = 0,
     /** 软删除时间戳；null 表示未删除 */
     val deletedAt: Long? = null,
 )

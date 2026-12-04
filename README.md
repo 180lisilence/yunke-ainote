@@ -4,7 +4,7 @@
 
 - **在线展示页**：<https://180lisilence.github.io/yunke-ainote/>
 - **包名**：`com.yunke.ainote`
-- **版本**：versionCode 19 / versionName 1.5
+- **版本**：versionCode 20 / versionName 1.6
 - **平台**：Android，ABI arm64-v8a / x86_64，minSdk 24 / compileSdk 34 / targetSdk 34
 
 ## 功能亮点
@@ -28,6 +28,8 @@
 - **提醒**：笔记可设提醒时间，到点由闹钟调度器通知。
 - **悬浮速记窗**：前台服务悬浮窗，快速记一条。
 - **桌面 Widget**：桌面小组件入口与刷新。
+- **思维导图**：底部导航中间入口，由所选笔记按标签 / 人物 / 地点 / 情绪 / 待办 / 要点 / 子项规则骨架生成水平思维导图，支持双指缩放、拖动平移，点击节点回链原笔记。
+- **复习卡片**：从笔记待办、子项与要点规则生成独立卡片，本地 SM-2 简化间隔重复调度；到期队列正面→翻面→忘记 / 模糊 / 认识三档评分，自动重排复习时间；卡片回链原笔记，支持批量成卡，全程离线。
 - **应用锁**：整机进入需验证密码；支持单条笔记加锁，列表显示锁标、点开验证。锁密码经 PBKDF2 加盐哈希存储，不明文落盘。
 - **隐私说明**：内置隐私说明页。
 
@@ -43,7 +45,7 @@
 ## 技术栈
 
 - Kotlin 1.9.22 + Jetpack Compose（BOM 2024.03.00，compiler 1.5.8）+ Material3
-- Room 2.6.1（notes / revisions / chat_messages / folders / attachments 五张表，schema version 6）
+- Room 2.6.1（notes / revisions / chat_messages / folders / attachments / review_cards 六张表，schema version 8）
 - AGP 8.5.2，Gradle 8.14.3
 - NDK 26.1.10909125，CMake 3.22.1，C++17；native 桥 `ainote-llm`（llama.cpp C API）
 - 云端：纯 `HttpURLConnection` + `org.json`，OpenAI 兼容 `/chat/completions`，支持 SSE 流式与 `reasoning_content` 思维链

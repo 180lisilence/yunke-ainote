@@ -44,7 +44,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
     init {
         val db = AppDatabase.getInstance(app)
         store = SettingsStore(app)
-        repository = NoteRepository(db.noteDao())
+        repository = NoteRepository(db.noteDao(), db.reviewCardDao())
         attachmentRepository = AttachmentRepository(app, db.attachmentDao())
         filteredNotesFlow = _filteredFolder
             .flatMapLatest { folderId -> repository.notesInFolder(folderId) }

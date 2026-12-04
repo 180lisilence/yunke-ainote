@@ -18,16 +18,18 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *
  * MIGRATION_5_6：新增 attachments 附件元数据表（二进制存私有目录，不入库）。
  * MIGRATION_6_7：chat_messages 新增 reasoning 思维链列。
+ * MIGRATION_7_8：新增 review_cards 复习卡表；notes 补 lastOpenedAt / accessCount 访问统计列。
  */
 @Database(
-    entities = [NoteEntity::class, RevisionEntity::class, ChatMessageEntity::class, FolderEntity::class, AttachmentEntity::class],
-    version = 7,
+    entities = [NoteEntity::class, RevisionEntity::class, ChatMessageEntity::class, FolderEntity::class, AttachmentEntity::class, ReviewCardEntity::class],
+    version = 8,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao
     abstract fun chatMessageDao(): ChatMessageDao
     abstract fun attachmentDao(): AttachmentDao
+    abstract fun reviewCardDao(): ReviewCardDao
 
     companion object {
         @Volatile
@@ -55,6 +57,32 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS review_cards (" +
+                        "id TEXT NOT NULL PRIMARY KEY, " +
+                        "noteId TEXT NOT NULL, " +
+                        "front TEXT NOT NULL, " +
+                        "back TEXT NOT NULL, " +
+                        "sourceText TEXT NOT NULL, " +
+                        "state INTEGER NOT NULL, " +
+                        "dueAt INTEGER NOT NULL, " +
+                        "intervalMin INTEGER NOT NULL, " +
+                        "ease REAL NOT NULL, " +
+                        "reps INTEGER NOT NULL, " +
+                        "lapses INTEGER NOT NULL, " +
+                        "lastReviewAt INTEGER, " +
+                        "createdAt INTEGER NOT NULL, " +
+                        "updatedAt INTEGER NOT NULL, " +
+                        "deleted INTEGER NOT NULL" +
+                        ")"
+                )
+                db.execSQL("ALTER TABLE notes ADD COLUMN lastOpenedAt INTEGER")
+                db.execSQL("ALTER TABLE notes ADD COLUMN accessCount INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -62,7 +90,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "ainote.db",
                 )
-                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .build()
                     .also { INSTANCE = it }
             }

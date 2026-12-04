@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -139,6 +140,7 @@ private fun EntryRow(item: Secondary, onClick: () -> Unit) {
 
 private fun iconFor(item: Secondary) = when (item) {
     Secondary.Chat -> Icons.Outlined.Chat
+    Secondary.Review -> Icons.Outlined.Schedule
     Secondary.Folders -> Icons.Outlined.Folder
     Secondary.Calendar -> Icons.Outlined.CalendarMonth
     Secondary.Trash -> Icons.Outlined.DeleteOutline

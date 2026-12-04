@@ -5,7 +5,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
-class NoteRepository(private val dao: NoteDao) {
+class NoteRepository(
+    private val dao: NoteDao,
+    private val reviewDao: ReviewCardDao? = null,
+) {
 
     val notes: Flow<List<NoteEntity>> = dao.observeActive()
     val trash: Flow<List<NoteEntity>> = dao.observeTrash()
@@ -291,7 +294,10 @@ class NoteRepository(private val dao: NoteDao) {
 
     suspend fun restore(id: String) = dao.restore(id, System.currentTimeMillis())
 
-    suspend fun permanentDelete(id: String) = dao.permanentDelete(id)
+    suspend fun permanentDelete(id: String) {
+        reviewDao?.deleteForNote(id)
+        dao.permanentDelete(id)
+    }
 
     suspend fun togglePin(note: NoteEntity) =
         dao.setPinned(note.id, !note.isPinned, System.currentTimeMillis())

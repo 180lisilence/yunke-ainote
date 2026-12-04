@@ -12,6 +12,7 @@ enum class MainTab(val label: String) {
 /** 收纳进「我的」的二级入口页。 */
 enum class Secondary(val label: String) {
     Chat("AI 对话"),
+    Review("复习卡片"),
     Folders("文件夹"),
     Calendar("日历"),
     Trash("最近删除"),

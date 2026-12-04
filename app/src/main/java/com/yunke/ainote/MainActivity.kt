@@ -41,6 +41,8 @@ import com.yunke.ainote.ui.NoteEditScreen
 import com.yunke.ainote.ui.NoteListScreen
 import com.yunke.ainote.ui.NoteViewModel
 import com.yunke.ainote.ui.ProfileScreen
+import com.yunke.ainote.ui.ReviewScreen
+import com.yunke.ainote.ui.ReviewViewModel
 import com.yunke.ainote.ui.SettingsScreen
 import com.yunke.ainote.ui.TodoScreen
 import com.yunke.ainote.ui.TrashScreen
@@ -64,6 +66,7 @@ class MainActivity : ComponentActivity() {
 
     private val vm: NoteViewModel by viewModels()
     private val chatVm: ChatViewModel by viewModels()
+    private val reviewVm: ReviewViewModel by viewModels()
     private val updateVm: UpdateViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -108,6 +111,8 @@ class MainActivity : ComponentActivity() {
                 val builtinProgress by chatVm.builtinProgress.collectAsStateWithLifecycle()
                 val lastError by chatVm.lastError.collectAsStateWithLifecycle()
                 val isSending by chatVm.isSending.collectAsStateWithLifecycle()
+                val reviewDue by reviewVm.due.collectAsStateWithLifecycle()
+                val reviewActive by reviewVm.active.collectAsStateWithLifecycle()
 
                 if (!unlocked) {
                     LockGate(onVerify = { store.verifyLockPin(it) }, onUnlocked = { unlocked = true })
@@ -233,8 +238,30 @@ class MainActivity : ComponentActivity() {
                                 isSending = isSending,
                             )
 
-                            Secondary.Folders -> FolderScreen(
-                                folders = folders,
+                            Secondary.Review -> ReviewScreen(
+                                due = reviewDue,
+                                active = reviewActive,
+                                notes = notes,
+                                decrypt = { vm.decryptNote(it) },
+                                onOpenNote = {
+                                    editingNew = false
+                                    editTarget = it
+                                },
+                                onReview = { id, rating -> reviewVm.review(id, rating) },
+                                onDelete = { reviewVm.delete(it) },
+                                onGenerateAll = {
+                                    reviewVm.generateFromNotes(notes) { added ->
+                                        android.widget.Toast.makeText(
+                                            this@MainActivity,
+                                            if (added > 0) "已生成 $added 张复习卡" else "没有可成卡的新要点",
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                },
+                                onBack = { secondary = null },
+                            )
+
+                            Secondary.Folders -> FolderScreen(                                folders = folders,
                                 notes = notes,
                                 onCreate = { vm.createFolder(it) },
                                 onRename = { id, name -> vm.renameFolder(id, name) },
