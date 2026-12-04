@@ -47,7 +47,8 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 else -> {
                     AppLog.e("Update", "更新检查失败", result.exceptionOrNull())
-                    _state.value = UiState.Failed("更新检查失败：网络或清单不可用")
+                    if (manual) _state.value = UiState.Failed("更新检查失败：网络或清单不可用")
+                    else _state.value = UiState.Idle
                 }
             }
         }

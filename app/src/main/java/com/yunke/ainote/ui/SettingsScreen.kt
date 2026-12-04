@@ -357,7 +357,11 @@ fun SettingsScreen(
             title = "正在下载更新",
         )
         is UpdateViewModel.UiState.Ready -> LaunchedEffect(Unit) { updateVm.install() }
-        is UpdateViewModel.UiState.Failed -> Unit
+        is UpdateViewModel.UiState.Checking -> CheckingDialog()
+        is UpdateViewModel.UiState.Failed -> UpdateResultDialog(
+            message = s.message,
+            onDismiss = { updateVm.dismiss() },
+        )
         else -> Unit
     }
 }
@@ -404,6 +408,34 @@ private fun ProgressDialog(progress: Int, title: String) {
             }
         },
         confirmButton = { },
+    )
+}
+
+@Composable
+private fun CheckingDialog() {
+    AlertDialog(
+        onDismissRequest = { },
+        title = { Text("检查更新") },
+        text = {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CircularProgressIndicator()
+                Text("正在检查更新…", style = MaterialTheme.typography.bodyMedium)
+            }
+        },
+        confirmButton = { },
+    )
+}
+
+@Composable
+private fun UpdateResultDialog(message: String, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("检查更新") },
+        text = { Text(message, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } },
     )
 }
 
