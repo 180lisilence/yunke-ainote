@@ -19,10 +19,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * MIGRATION_5_6：新增 attachments 附件元数据表（二进制存私有目录，不入库）。
  * MIGRATION_6_7：chat_messages 新增 reasoning 思维链列。
  * MIGRATION_7_8：新增 review_cards 复习卡表；notes 补 lastOpenedAt / accessCount 访问统计列。
+ * MIGRATION_8_9：notes 补 blocksJson 块堆叠列。
  */
 @Database(
     entities = [NoteEntity::class, RevisionEntity::class, ChatMessageEntity::class, FolderEntity::class, AttachmentEntity::class, ReviewCardEntity::class],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -83,6 +84,12 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notes ADD COLUMN blocksJson TEXT")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -90,7 +97,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "ainote.db",
                 )
-                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                     .build()
                     .also { INSTANCE = it }
             }

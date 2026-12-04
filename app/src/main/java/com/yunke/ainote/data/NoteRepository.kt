@@ -69,6 +69,7 @@ class NoteRepository(
         reminderAt: Long?,
         locked: Boolean,
         existing: NoteEntity?,
+        blocksJson: String? = null,
     ): String {
         val now = System.currentTimeMillis()
         val safeTitle = title.ifBlank { body.lineFirstOrNull() ?: "无标题" }
@@ -81,6 +82,7 @@ class NoteRepository(
                     title = safeTitle,
                     type = type,
                     itemsJson = itemsJson,
+                    blocksJson = blocksJson,
                     folderId = folderId,
                     reminderAt = reminderAt,
                     locked = locked,
@@ -108,6 +110,7 @@ class NoteRepository(
                     title = safeTitle,
                     type = type,
                     itemsJson = itemsJson,
+                    blocksJson = blocksJson,
                     folderId = folderId ?: existing.folderId,
                     reminderAt = reminderAt,
                     locked = locked,
@@ -165,6 +168,7 @@ class NoteRepository(
         locked: Boolean,
         existing: NoteEntity?,
         secret: String?,
+        blocksJson: String? = null,
     ): String {
         val wantEncrypt = locked && !secret.isNullOrBlank()
         val now = System.currentTimeMillis()
@@ -178,6 +182,7 @@ class NoteRepository(
         val rawBody = seal(body)
         val storedTitle = seal(safeTitle)
         val storedItems = sealJson(itemsJson)
+        val storedBlocks = sealJson(blocksJson)
 
         if (existing == null) {
             val noteId = UUID.randomUUID().toString()
@@ -188,6 +193,7 @@ class NoteRepository(
                     title = storedTitle,
                     type = type,
                     itemsJson = storedItems,
+                    blocksJson = storedBlocks,
                     folderId = folderId,
                     reminderAt = reminderAt,
                     locked = locked,
@@ -216,6 +222,7 @@ class NoteRepository(
                     title = storedTitle,
                     type = type,
                     itemsJson = storedItems,
+                    blocksJson = storedBlocks,
                     folderId = folderId ?: existing.folderId,
                     reminderAt = reminderAt,
                     locked = locked,
@@ -233,7 +240,8 @@ class NoteRepository(
         val body = Crypto.decrypt(note.rawText, secret) ?: return null
         val title = note.title?.let { Crypto.decrypt(it, secret) }
         val items = note.itemsJson?.let { Crypto.decrypt(it, secret) }
-        return note.copy(rawText = body, title = title, itemsJson = items)
+        val blocks = note.blocksJson?.let { Crypto.decrypt(it, secret) }
+        return note.copy(rawText = body, title = title, itemsJson = items, blocksJson = blocks)
     }
 
     /** AI 从对话中抽取后直接入库：标题 + 正文 + 结构化字段；返回新笔记 ID（重复时复用已有 ID）。 */
@@ -363,6 +371,11 @@ class NoteRepository(
             if (!note.itemsJson.isNullOrBlank()) {
                 runCatching { org.json.JSONArray(note.itemsJson) }.onFailure {
                     fixed = fixed.copy(itemsJson = null); changed = true
+                }
+            }
+            if (!note.blocksJson.isNullOrBlank()) {
+                runCatching { org.json.JSONArray(note.blocksJson) }.onFailure {
+                    fixed = fixed.copy(blocksJson = null); changed = true
                 }
             }
             if (changed) dao.upsert(fixed)

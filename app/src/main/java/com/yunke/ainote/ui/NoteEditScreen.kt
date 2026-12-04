@@ -3,19 +3,17 @@ package com.yunke.ainote.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -23,12 +21,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,13 +38,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.yunke.ainote.data.BlockPayload
+import com.yunke.ainote.data.BlockType
 import com.yunke.ainote.data.FolderEntity
 import com.yunke.ainote.data.ItemPayload
 import com.yunke.ainote.data.NoteEntity
-import com.yunke.ainote.data.NoteType
 import com.yunke.ainote.data.RevisionEntity
-import com.yunke.ainote.data.toItems
-import com.yunke.ainote.data.toItemsJson
+import com.yunke.ainote.data.deriveItemsJson
+import com.yunke.ainote.data.deriveRawText
+import com.yunke.ainote.data.deriveType
+import com.yunke.ainote.data.toBlocks
+import com.yunke.ainote.data.toBlocksJson
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -59,27 +62,32 @@ fun NoteEditScreen(
     /** 已解密后的明文实体（existing 为密文时传入明文版本）；无解密则为 null。 */
     decrypted: NoteEntity? = null,
     onBack: () -> Unit,
-    onSave: (type: String, title: String, body: String, itemsJson: String?, folderId: String?, reminderAt: Long?, locked: Boolean, existing: NoteEntity?) -> Unit,
+    onSave: (type: String, title: String, body: String, itemsJson: String?, blocksJson: String?, folderId: String?, reminderAt: Long?, locked: Boolean, existing: NoteEntity?) -> Unit,
     onDelete: (String) -> Unit,
 ) {
     val source = decrypted ?: existing
     var title by remember { mutableStateOf(source?.title ?: "") }
-    var body by remember { mutableStateOf(source?.rawText ?: "") }
-    var type by remember { mutableStateOf(NoteType.fromKey(source?.type)) }
     var folderId by remember { mutableStateOf(source?.folderId) }
     var folderMenuOpen by remember { mutableStateOf(false) }
     var reminderAt by remember { mutableStateOf(source?.reminderAt) }
     var locked by remember { mutableStateOf(source?.locked ?: false) }
     var showTimePicker by remember { mutableStateOf(false) }
-    val items = remember { mutableStateListOf<ItemPayload>().apply { addAll(source?.itemsJson.toItems()) } }
-    var typeMenuOpen by remember { mutableStateOf(false) }
 
-    val usesItems = type in itemTypes
+    val blocks = remember {
+        mutableStateListOf<BlockPayload>().apply {
+            addAll(source?.toBlocks().orEmpty())
+            if (isEmpty()) add(BlockPayload(type = BlockType.TEXT, text = ""))
+        }
+    }
+
+    fun updateBlock(index: Int, copy: BlockPayload.() -> BlockPayload) {
+        blocks[index] = blocks[index].copy().let(copy)
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (source == null) "新建${type.label}" else "编辑${type.label}") },
+                title = { Text(if (source == null) "新建笔记" else "编辑笔记") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Outlined.ArrowBack, contentDescription = "返回")
@@ -92,14 +100,16 @@ fun NoteEditScreen(
                         }
                     }
                     TextButton(onClick = {
-                        val cleanItems = if (usesItems) items.filter { it.text.isNotBlank() } else items
-                        val itemsJson = if (usesItems) cleanItems.toItemsJson() else null
+                        val body = blocks.deriveRawText()
+                        val itemsJson = blocks.deriveItemsJson()
+                        val blocksJson = blocks.toBlocksJson()
                         val safeTitle = title.trim().ifBlank {
-                            body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(20)
-                                ?: cleanItems.firstOrNull()?.text?.trim()?.take(20)
+                            body.lineFirstOrNull()
+                                ?: blocks.flatMap { it.items }.firstOrNull()?.text?.trim()?.take(20)
                                 ?: "无标题"
                         }
-                        onSave(type.key, safeTitle, body.trim(), itemsJson, folderId, reminderAt, locked, existing)                    }) { Text("保存") }
+                        onSave(blocks.deriveType(), safeTitle, body.trim(), itemsJson, blocksJson, folderId, reminderAt, locked, existing)
+                    }) { Text("保存") }
                 },
             )
         },
@@ -109,39 +119,6 @@ fun NoteEditScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 形态选择
-            ExposedDropdownMenuBox(expanded = typeMenuOpen, onExpandedChange = { typeMenuOpen = it }) {
-                OutlinedTextField(
-                    value = type.label,
-                    onValueChange = {},
-                    readOnly = true,
-                    modifier = Modifier.fillMaxWidth().menuAnchor(),
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeMenuOpen) },
-                    label = { Text("内容形态") },
-                )
-                DropdownMenu(expanded = typeMenuOpen, onDismissRequest = { typeMenuOpen = false }) {
-                    commonTypes.forEach { t ->
-                        DropdownMenuItem(
-                            text = { Text(t.label) },
-                            onClick = { type = t; typeMenuOpen = false },
-                        )
-                    }
-                    androidx.compose.material3.HorizontalDivider()
-                    Text(
-                        "更多",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                    restTypes.forEach { t ->
-                        DropdownMenuItem(
-                            text = { Text(t.label) },
-                            onClick = { type = t; typeMenuOpen = false },
-                        )
-                    }
-                }
-            }
-
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
@@ -158,16 +135,15 @@ fun NoteEditScreen(
                     onValueChange = {},
                     readOnly = true,
                     modifier = Modifier.fillMaxWidth().menuAnchor(),
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = folderMenuOpen) },
                     label = { Text("所属文件夹") },
                 )
-                DropdownMenu(expanded = folderMenuOpen, onDismissRequest = { folderMenuOpen = false }) {
-                    DropdownMenuItem(
+                androidx.compose.material3.DropdownMenu(expanded = folderMenuOpen, onDismissRequest = { folderMenuOpen = false }) {
+                    androidx.compose.material3.DropdownMenuItem(
                         text = { Text("未分类") },
                         onClick = { folderId = null; folderMenuOpen = false },
                     )
                     folders.forEach { f ->
-                        DropdownMenuItem(
+                        androidx.compose.material3.DropdownMenuItem(
                             text = { Text(f.name) },
                             onClick = { folderId = f.id; folderMenuOpen = false },
                         )
@@ -175,45 +151,41 @@ fun NoteEditScreen(
                 }
             }
 
-            if (usesItems) {
-                items.forEachIndexed { index, item ->
-                    ItemRow(
-                        item = item,
-                        type = type,
-                        onText = { items[index] = item.copy(text = it) },
-                        onExtra = { items[index] = item.copy(extra = it) },
-                        onToggle = { items[index] = item.copy(done = !item.done) },
-                        onDelete = { items.removeAt(index) },
-                        onCounter = { delta ->
-                            val cur = item.extra?.toIntOrNull() ?: 0
-                            items[index] = item.copy(extra = (cur + delta).coerceAtLeast(0).toString())
-                        },
+            // 块堆叠区
+            blocks.forEachIndexed { index, block ->
+                when (block.type) {
+                    BlockType.TEXT -> TextBlockCard(
+                        block = block,
+                        canMoveUp = index > 0,
+                        canMoveDown = index < blocks.lastIndex,
+                        onText = { updateBlock(index) { copy(text = it) } },
+                        onMoveUp = { if (index > 0) blocks.add(index - 1, blocks.removeAt(index)) },
+                        onMoveDown = { if (index < blocks.lastIndex) blocks.add(index + 1, blocks.removeAt(index)) },
+                        onDelete = { blocks.removeAt(index) },
+                    )
+                    BlockType.LIST -> ListBlockCard(
+                        block = block,
+                        canMoveUp = index > 0,
+                        canMoveDown = index < blocks.lastIndex,
+                        onItems = { updateBlock(index) { copy(items = it) } },
+                        onMoveUp = { if (index > 0) blocks.add(index - 1, blocks.removeAt(index)) },
+                        onMoveDown = { if (index < blocks.lastIndex) blocks.add(index + 1, blocks.removeAt(index)) },
+                        onDelete = { blocks.removeAt(index) },
                     )
                 }
-                TextButton(onClick = {
-                    val initExtra = when (type) {
-                        NoteType.COUNTER -> "0"
-                        NoteType.SNIPPETS -> ""
-                        else -> null
-                    }
-                    items.add(ItemPayload(text = "", extra = initExtra))
-                }) {
-                    Icon(Icons.Outlined.Add, contentDescription = "添加")
-                    Text("添加一条")
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(onClick = { blocks.add(BlockPayload(type = BlockType.TEXT, text = "")) }) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("正文段")
                 }
-            } else {
-                OutlinedTextField(
-                    value = body,
-                    onValueChange = { body = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = {
-                        Text(when (type) {
-                            NoteType.SNIPPETS -> "粘贴或输入代码…"
-                            else -> "今天发生了什么？"
-                        })
-                    },
-                    minLines = 8,
-                )
+                TextButton(onClick = {
+                    blocks.add(BlockPayload(type = BlockType.LIST, items = listOf(ItemPayload(text = ""))))
+                }) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("清单")
+                }
             }
 
             // 提醒时间
@@ -270,179 +242,102 @@ fun NoteEditScreen(
 }
 
 @Composable
-private fun ItemRow(
-    item: ItemPayload,
-    type: NoteType,
-    onText: (String) -> Unit,
-    onExtra: (String) -> Unit,
-    onToggle: () -> Unit,
+private fun BlockHeader(
+    label: String,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
     onDelete: () -> Unit,
-    onCounter: (Int) -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (type == NoteType.LIST || type == NoteType.SHOPPING ||
-            type == NoteType.BOARD || type == NoteType.WORKFLOW || type == NoteType.HABIT
-        ) {
-            Checkbox(checked = item.done, onCheckedChange = { onToggle() })
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.weight(1f))
+        IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Outlined.ArrowUpward, contentDescription = "上移", modifier = Modifier.size(18.dp))
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            OutlinedTextField(
-                value = item.text,
-                onValueChange = onText,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = {
-                    Text(when (type) {
-                        NoteType.LINKLIST -> "标题"
-                        NoteType.COUNTER -> "计数标签"
-                        NoteType.PASSWORD -> "标题 / 站名"
-                        NoteType.NAMES -> "姓名"
-                        NoteType.TIMELINE -> "备注"
-                        NoteType.BOARD -> "卡片内容"
-                        NoteType.WORKFLOW -> "步骤"
-                        NoteType.HABIT -> "习惯名称"
-                        NoteType.MAP -> "地点名称"
-                        NoteType.NOTEBOOK -> "分节标题"
-                        NoteType.CALC -> "算式，如 12*8+3"
-                        else -> "条目"
-                    })
-                },
-                singleLine = type != NoteType.BOARD && type != NoteType.WORKFLOW,
-            )
-            when (type) {
-                NoteType.LINKLIST -> OutlinedTextField(
-                    value = item.extra ?: "",
-                    onValueChange = onExtra,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("https://…") },
-                    singleLine = true,
-                )
-                NoteType.MAP -> OutlinedTextField(
-                    value = item.extra ?: "",
-                    onValueChange = onExtra,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("地址 / 经纬度 / 链接") },
-                    singleLine = true,
-                )
-                NoteType.SHOPPING -> OutlinedTextField(
-                    value = item.extra ?: "",
-                    onValueChange = onExtra,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("价格 / 品牌") },
-                    singleLine = true,
-                )
-                NoteType.PASSWORD -> OutlinedTextField(
-                    value = item.extra ?: "",
-                    onValueChange = onExtra,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("账号 · 密码 · 网址") },
-                    singleLine = true,
-                )
-                NoteType.NAMES -> OutlinedTextField(
-                    value = item.extra ?: "",
-                    onValueChange = onExtra,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("电话 / 邮箱") },
-                    singleLine = true,
-                )
-                NoteType.TIMELINE -> OutlinedTextField(
-                    value = item.extra ?: "",
-                    onValueChange = onExtra,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("日期  HH:mm") },
-                    singleLine = true,
-                )
-                NoteType.BOARD -> OutlinedTextField(
-                    value = item.extra ?: "",
-                    onValueChange = onExtra,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("所属列 / 备注") },
-                    singleLine = true,
-                )
-                NoteType.WORKFLOW -> OutlinedTextField(
-                    value = item.extra ?: "",
-                    onValueChange = onExtra,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("下一步 / 负责人") },
-                    singleLine = true,
-                )
-                NoteType.HABIT -> OutlinedTextField(
-                    value = item.extra ?: "",
-                    onValueChange = onExtra,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("频次，如 每天 / 每周 3 次") },
-                    singleLine = true,
-                )
-                NoteType.NOTEBOOK -> OutlinedTextField(
-                    value = item.extra ?: "",
-                    onValueChange = onExtra,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("分节内容摘要") },
-                    singleLine = true,
-                )
-                NoteType.CALC -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = item.extra ?: "",
-                        onValueChange = onExtra,
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text("结果（点 = 求值）") },
-                        singleLine = true,
-                    )
-                    TextButton(onClick = {
-                        val v = evalArithmetic(item.text)
-                        onExtra(if (v == null) "无法计算" else formatNumber(v))
-                    }) { Text("=") }
-                }
-                NoteType.SNIPPETS -> OutlinedTextField(
-                    value = item.extra ?: "",
-                    onValueChange = onExtra,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("语言，如 Kotlin / Python") },
-                    singleLine = true,
-                )
-                NoteType.COUNTER -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { onCounter(-1) }) { Text("-") }
-                    Text(item.extra ?: "0", modifier = Modifier.padding(horizontal = 8.dp))
-                    TextButton(onClick = { onCounter(1) }) { Text("+") }
-                }
-                else -> Unit
-            }
+        IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Outlined.ArrowDownward, contentDescription = "下移", modifier = Modifier.size(18.dp))
         }
-        IconButton(onClick = onDelete) {
-            Icon(Icons.Outlined.Delete, contentDescription = "删除")
+        IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Outlined.Delete, contentDescription = "删除块", modifier = Modifier.size(18.dp))
         }
     }
 }
 
-private val commonTypes = listOf(
-    NoteType.NOTE,
-    NoteType.LIST,
-    NoteType.SHOPPING,
-    NoteType.HABIT,
-    NoteType.LINKLIST,
-)
+@Composable
+private fun TextBlockCard(
+    block: BlockPayload,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onText: (String) -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BlockHeader("正文段", canMoveUp, canMoveDown, onMoveUp, onMoveDown, onDelete)
+        OutlinedTextField(
+            value = block.text,
+            onValueChange = onText,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("今天发生了什么？") },
+            minLines = 4,
+        )
+    }
+}
 
-private val restTypes = NoteType.entries.filter { it !in commonTypes }
+@Composable
+private fun ListBlockCard(
+    block: BlockPayload,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onItems: (List<ItemPayload>) -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val items = block.items
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BlockHeader("清单", canMoveUp, canMoveDown, onMoveUp, onMoveDown, onDelete)
+        items.forEachIndexed { index, item ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Checkbox(checked = item.done, onCheckedChange = {
+                    onItems(items.toMutableList().also { it[index] = item.copy(done = !item.done) })
+                })
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedTextField(
+                        value = item.text,
+                        onValueChange = { v ->
+                            onItems(items.toMutableList().also { it[index] = item.copy(text = v) })
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("条目") },
+                    )
+                    OutlinedTextField(
+                        value = item.extra ?: "",
+                        onValueChange = { v ->
+                            onItems(items.toMutableList().also { it[index] = item.copy(extra = v.ifBlank { null }) })
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("备注 / 链接（可选）") },
+                        singleLine = true,
+                    )
+                }
+                IconButton(onClick = { onItems(items.toMutableList().also { it.removeAt(index) }) }) {
+                    Icon(Icons.Outlined.Delete, contentDescription = "删除条目")
+                }
+            }
+        }
+        TextButton(onClick = { onItems(items + ItemPayload(text = "")) }) {
+            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text("添加一条")
+        }
+    }
+}
 
-private val itemTypes = listOf(
-    NoteType.LIST,
-    NoteType.SHOPPING,
-    NoteType.BOARD,
-    NoteType.CALC,
-    NoteType.COUNTER,
-    NoteType.HABIT,
-    NoteType.LINKLIST,
-    NoteType.MAP,
-    NoteType.NAMES,
-    NoteType.NOTEBOOK,
-    NoteType.PASSWORD,
-    NoteType.SNIPPETS,
-    NoteType.TIMELINE,
-    NoteType.WORKFLOW,
-)
+private fun String.lineFirstOrNull(): String? =
+    this.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(20)?.ifBlank { null }
 
 private fun formatTime(ts: Long): String =
     SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(ts))
@@ -480,67 +375,21 @@ private fun ReminderDateTimePicker(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                val dateMillis = dateState.selectedDateMillis ?: System.currentTimeMillis()
-                val c = java.util.Calendar.getInstance().apply { timeInMillis = dateMillis }
-                c.set(java.util.Calendar.HOUR_OF_DAY, timeState.hour)
-                c.set(java.util.Calendar.MINUTE, timeState.minute)
-                c.set(java.util.Calendar.SECOND, 0)
-                onConfirm(c.timeInMillis)
-            }) { Text("确定") }
+            if (!showTime) {
+                TextButton(onClick = { showTime = true }) { Text("下一步") }
+            } else {
+                TextButton(onClick = {
+                    val dateMillis = dateState.selectedDateMillis ?: System.currentTimeMillis()
+                    val c = java.util.Calendar.getInstance().apply { timeInMillis = dateMillis }
+                    c.set(java.util.Calendar.HOUR_OF_DAY, timeState.hour)
+                    c.set(java.util.Calendar.MINUTE, timeState.minute)
+                    c.set(java.util.Calendar.SECOND, 0)
+                    onConfirm(c.timeInMillis)
+                }) { Text("确定") }
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("取消") }
         },
     )
-}
-
-/** 仅支持 + - * / 括号与小数的安全算式求值；非法返回 null。 */
-internal fun evalArithmetic(expr: String): Double? {
-    val s = expr.trim().replace(" ", "")
-    if (s.isEmpty()) return null
-    val allowed = s.all { it.isDigit() || it in "+-*/()." }
-    if (!allowed) return null
-    val parser = CalcParser(s)
-    return runCatching {
-        val result = parser.parseExpr()
-        if (parser.pos != s.length) throw IllegalArgumentException("trailing")
-        result
-    }.getOrNull()
-}
-
-private class CalcParser(private val s: String) {
-    var pos = 0
-    fun parseExpr(): Double {
-        var left = parseTerm()
-        while (pos < s.length && s[pos] in "+-") {
-            val op = s[pos++]; val right = parseTerm()
-            left = if (op == '+') left + right else left - right
-        }
-        return left
-    }
-    fun parseTerm(): Double {
-        var left = parseFactor()
-        while (pos < s.length && s[pos] in "*/") {
-            val op = s[pos++]; val right = parseFactor()
-            left = if (op == '*') left * right else left / right
-        }
-        return left
-    }
-    fun parseFactor(): Double {
-        if (s[pos] == '(') {
-            pos++; val v = parseExpr()
-            if (pos < s.length && s[pos] == ')') pos++
-            return v
-        }
-        val start = pos
-        while (pos < s.length && (s[pos].isDigit() || s[pos] == '.')) pos++
-        if (start == pos) throw IllegalArgumentException("bad")
-        return s.substring(start, pos).toDouble()
-    }
-}
-
-internal fun formatNumber(v: Double): String {
-    if (v == v.toLong().toDouble()) return v.toLong().toString()
-    return String.format(Locale.ROOT, "%.4f", v).trimEnd('0').trimEnd('.')
 }

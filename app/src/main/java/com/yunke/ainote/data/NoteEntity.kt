@@ -31,6 +31,8 @@ data class NoteEntity(
     val encryptionSalt: String? = null,
     /** 形态子项 JSON 数组（清单/购物/计数/书签/时间线等）。 */
     val itemsJson: String? = null,
+    /** 块堆叠 JSON 数组（正文段 / 清单块纵向排列）；为空时由 rawText/itemsJson 归一。 */
+    val blocksJson: String? = null,
     /** 提醒触发时间戳（毫秒）；null 表示无提醒。 */
     val reminderAt: Long? = null,
     /** 单条加锁：列表显示锁标，点开需验证（本轮先落字段与标识）。 */

@@ -359,8 +359,8 @@ class MainActivity : ComponentActivity() {
                             editingNew = false
                             editTarget = null
                         },
-                        onSave = { type, title, body, itemsJson, folderId, reminderAt, locked, existing ->
-                            vm.saveTyped(type, title, body, itemsJson, folderId, reminderAt, locked, existing) { noteId ->
+                        onSave = { type, title, body, itemsJson, blocksJson, folderId, reminderAt, locked, existing ->
+                            vm.saveTyped(type, title, body, itemsJson, folderId, reminderAt, locked, existing, blocksJson) { noteId ->
                                 com.yunke.ainote.reminder.ReminderScheduler.schedule(
                                     this@MainActivity, noteId, title, reminderAt,
                                 )

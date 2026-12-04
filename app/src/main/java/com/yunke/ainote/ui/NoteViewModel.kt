@@ -80,10 +80,10 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.save(rawText, existing) }
     }
 
-    fun saveTyped(type: String, title: String, body: String, itemsJson: String?, folderId: String?, reminderAt: Long?, locked: Boolean, existing: NoteEntity?, onSaved: (String) -> Unit) {
+    fun saveTyped(type: String, title: String, body: String, itemsJson: String?, folderId: String?, reminderAt: Long?, locked: Boolean, existing: NoteEntity?, blocksJson: String? = null, onSaved: (String) -> Unit) {
         val secret = store.lockPinPlain()
         viewModelScope.launch {
-            onSaved(repository.saveTypedSecured(type, title, body, itemsJson, folderId, reminderAt, locked, existing, secret))
+            onSaved(repository.saveTypedSecured(type, title, body, itemsJson, folderId, reminderAt, locked, existing, secret, blocksJson))
         }
     }
 
@@ -167,6 +167,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                         put("folderId", it.folderId); put("isPinned", it.isPinned)
                         put("sortOrder", it.sortOrder); put("isEncrypted", it.isEncrypted)
                         put("encryptionSalt", it.encryptionSalt); put("itemsJson", it.itemsJson)
+                        put("blocksJson", it.blocksJson)
                         put("reminderAt", it.reminderAt)
                         put("locked", it.locked)
                         put("createdAt", it.createdAt); put("updatedAt", it.updatedAt)
@@ -257,6 +258,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                             isEncrypted = o.optBoolean("isEncrypted", false),
                             encryptionSalt = o.optString("encryptionSalt").ifBlank { null },
                             itemsJson = o.optString("itemsJson").ifBlank { null },
+                            blocksJson = o.optString("blocksJson").ifBlank { null },
                             reminderAt = if (o.isNull("reminderAt")) null else o.optLong("reminderAt", 0).takeIf { it > 0 },
                             locked = o.optBoolean("locked", false),
                             createdAt = o.optLong("createdAt", 0),
