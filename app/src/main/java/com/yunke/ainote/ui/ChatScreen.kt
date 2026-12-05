@@ -388,7 +388,7 @@ private fun RemoteConfigDialog(
                             scope.launch(Dispatchers.IO) {
                                 val cfg = RemoteConfig(
                                     baseUrl = base.trim(),
-                                    apiKey = key.trim().ifBlank { "sk-local" },
+                                    apiKey = key.trim(),
                                     modelName = model.trim(),
                                 )
                                 runCatching { client.listModels(cfg) }

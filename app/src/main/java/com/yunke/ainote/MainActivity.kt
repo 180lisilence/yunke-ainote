@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.yunke.ainote.widget.WidgetStore.refreshAsync(this)
+        SettingsStore(baseContext).purgeLegacyPin()
         setContent {
             val store = remember { SettingsStore(baseContext) }
             var themeMode by rememberSaveable {

@@ -92,16 +92,11 @@ class SettingsStore(private val context: Context) {
         get() = sp.getString(KEY_LOCK_PIN_HASH, "") ?: ""
         private set(value) = sp.edit().putString(KEY_LOCK_PIN_HASH, value).apply()
 
-    /** 旧版明文密码（仅用于过渡期兼容校验，新密码不再写入）。 */
-    private val legacyLockPin: String
-        get() = sp.getString(KEY_LOCK_PIN_LEGACY, "") ?: ""
-
-    /** 校验密码：优先哈希比对，过渡期回退旧明文。 */
+    /** 校验密码：仅走加盐哈希比对，不再回退旧明文。 */
     fun verifyLockPin(plain: String): Boolean {
         val hash = lockPinHash
-        if (hash.isNotBlank()) return PinHasher.verify(plain, hash)
-        val legacy = legacyLockPin
-        return legacy.isNotBlank() && plain == legacy
+        if (hash.isBlank()) return false
+        return PinHasher.verify(plain, hash)
     }
 
     /**
@@ -122,7 +117,14 @@ class SettingsStore(private val context: Context) {
         return runCatching { PinSealer.unseal(context, sealed) }.getOrNull()
     }
 
-    /** 保存口令：同时写加盐哈希（解锁校验）与可还原封装（笔记加密派生）。 */
+    /** 清除历史遗留的旧版明文口令（升级后一次性调用，避免明文落盘可被回退校验）。 */
+    fun purgeLegacyPin() {
+        if (sp.contains(KEY_LOCK_PIN_LEGACY)) {
+            sp.edit().remove(KEY_LOCK_PIN_LEGACY).apply()
+        }
+    }
+
+    /** 保存口令：写加盐哈希（解锁校验）与可还原封装（笔记加密派生）；同步清除历史遗留明文。 */
     fun setLockPin(plain: String) {
         val edit = sp.edit()
         if (plain.isBlank()) {
@@ -135,8 +137,8 @@ class SettingsStore(private val context: Context) {
         edit.apply()
     }
 
-    /** 是否已有可用锁密码（哈希或旧明文）。 */
-    fun hasLockPin(): Boolean = lockPinHash.isNotBlank() || legacyLockPin.isNotBlank()
+    /** 是否已有可用锁密码（加盐哈希）。 */
+    fun hasLockPin(): Boolean = lockPinHash.isNotBlank()
 
     /** 笔记排序模式 key，见 [com.yunke.ainote.data.SortMode]。 */
     var sortMode: String

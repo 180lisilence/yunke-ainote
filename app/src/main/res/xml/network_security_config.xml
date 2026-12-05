@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 默认：所有请求强制 TLS，禁止明文流量。 -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!--
+        例外：既有内网更新清单站点只提供 HTTP，且下载包另有 SHA-256 + 签名一致性校验。
+        仅对该主机放开明文；云端对话、模型下载等其他流量仍走加密。
+    -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">59.110.105.227</domain>
+    </domain-config>
+</network-security-config>

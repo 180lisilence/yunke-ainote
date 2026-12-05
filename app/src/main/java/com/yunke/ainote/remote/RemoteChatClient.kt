@@ -37,7 +37,9 @@ class RemoteChatClient {
             connectTimeout = 15000
             readTimeout = 60000
             setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("Authorization", "Bearer ${cfg.apiKey.ifBlank { "sk-local" }}")
+            if (cfg.apiKey.isNotBlank()) {
+                setRequestProperty("Authorization", "Bearer ${cfg.apiKey.trim()}")
+            }
             setRequestProperty("Accept", "application/json")
             doOutput = true
         }
@@ -83,7 +85,9 @@ class RemoteChatClient {
             requestMethod = "GET"
             connectTimeout = 15000
             readTimeout = 30000
-            setRequestProperty("Authorization", "Bearer ${cfg.apiKey.ifBlank { "sk-local" }}")
+            if (cfg.apiKey.isNotBlank()) {
+                setRequestProperty("Authorization", "Bearer ${cfg.apiKey.trim()}")
+            }
             setRequestProperty("Accept", "application/json")
             doOutput = false
         }
@@ -143,7 +147,9 @@ class RemoteChatClient {
             connectTimeout = 15000
             readTimeout = 60000
             setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("Authorization", "Bearer ${cfg.apiKey.ifBlank { "sk-local" }}")
+            if (cfg.apiKey.isNotBlank()) {
+                setRequestProperty("Authorization", "Bearer ${cfg.apiKey.trim()}")
+            }
             setRequestProperty("Accept", "text/event-stream")
             doOutput = true
         }
@@ -202,11 +208,11 @@ class RemoteChatClient {
         } else null
     }
 
-    /** 归一化 baseUrl：去尾斜杠；缺协议时按本地自监听场景补 http://。 */
+    /** 归一化 baseUrl：去尾斜杠；缺协议时按 HTTPS 兜底，不允许明文 HTTP 降级。 */
     private fun normalizeBase(raw: String): String {
         var b = raw.trim().removeSuffix("/")
         if (b.isBlank()) return b
-        if (!b.startsWith("http://") && !b.startsWith("https://")) b = "http://$b"
+        if (!b.startsWith("http://") && !b.startsWith("https://")) b = "https://$b"
         return b
     }
 
