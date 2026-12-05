@@ -30,6 +30,32 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow<UiState>(UiState.Idle)
     val state: StateFlow<UiState> = _state
 
+    /** 首次启动更新公告状态：与更新下载流程隔离，互不干扰。 */
+    sealed interface NoticeState {
+        data object Idle : NoticeState
+        data object Loading : NoticeState
+        data class Ready(val versionName: String, val notes: String) : NoticeState
+        data object Unavailable : NoticeState
+    }
+
+    private val _notice = MutableStateFlow<NoticeState>(NoticeState.Idle)
+    val notice: StateFlow<NoticeState> = _notice
+
+    /** 启动后拉取最新公告；失败置 Unavailable，界面用兜底文案。 */
+    fun loadNotice() {
+        if (_notice.value is NoticeState.Loading) return
+        _notice.value = NoticeState.Loading
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching { checker.fetchNotice() }
+            val notice = result.getOrNull()
+            _notice.value = when {
+                result.isFailure -> NoticeState.Unavailable
+                notice != null -> NoticeState.Ready(notice.versionName, notice.notes)
+                else -> NoticeState.Unavailable
+            }
+        }
+    }
+
     /** 进入设置页或启动后调用；重复点击手动检查。 */
     fun check(manual: Boolean = false) {
         if (_state.value is UiState.Checking || _state.value is UiState.Downloading) return

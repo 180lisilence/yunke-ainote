@@ -184,6 +184,11 @@ class SettingsStore(private val context: Context) {
         get() = sp.getBoolean(KEY_FINISH_NOTICE_SEEN, false)
         set(value) = sp.edit().putBoolean(KEY_FINISH_NOTICE_SEEN, value).apply()
 
+    /** 更新公告是否已在首次安装启动时展示（确认知悉后同设备不再弹出）。 */
+    var releaseNoticeShown: Boolean
+        get() = sp.getBoolean(KEY_RELEASE_NOTICE_SEEN, false)
+        set(value) = sp.edit().putBoolean(KEY_RELEASE_NOTICE_SEEN, value).apply()
+
     private companion object {
         const val KEY_CHANNEL = "channel"
         const val KEY_BASE = "remote_base"
@@ -208,5 +213,6 @@ class SettingsStore(private val context: Context) {
         const val KEY_CUSTOM_MANIFEST = "custom_manifest_url"
         const val KEY_CUSTOM_MODEL = "custom_model_url"
         const val KEY_FINISH_NOTICE_SEEN = "finish_notice_seen"
+        const val KEY_RELEASE_NOTICE_SEEN = "release_notice_shown"
     }
 }

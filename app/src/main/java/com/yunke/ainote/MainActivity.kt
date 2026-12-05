@@ -13,6 +13,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,7 @@ import com.yunke.ainote.ui.NoteEditScreen
 import com.yunke.ainote.ui.NoteListScreen
 import com.yunke.ainote.ui.NoteViewModel
 import com.yunke.ainote.ui.ProfileScreen
+import com.yunke.ainote.ui.ReleaseNoticeDialog
 import com.yunke.ainote.ui.ReviewScreen
 import com.yunke.ainote.ui.ReviewViewModel
 import com.yunke.ainote.ui.SettingsScreen
@@ -86,6 +88,12 @@ class MainActivity : ComponentActivity() {
                 var editTarget by remember { mutableStateOf<NoteEntity?>(null) }
                 var openedFolder by remember { mutableStateOf<String?>(null) }
                 var unlocked by remember { mutableStateOf(!store.lockEnabled || !store.hasLockPin()) }
+
+                var showNotice by rememberSaveable { mutableStateOf(!store.releaseNoticeShown) }
+                val noticeState by updateVm.notice.collectAsStateWithLifecycle()
+                LaunchedEffect(showNotice) {
+                    if (showNotice) updateVm.loadNotice()
+                }
 
                 val notes by vm.notes.collectAsStateWithLifecycle()
                 val filteredNotes by vm.filteredNotes.collectAsStateWithLifecycle()
@@ -360,6 +368,20 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                     }
+                }
+
+                if (showNotice) {
+                    val ready = noticeState as? UpdateViewModel.NoticeState.Ready
+                    ReleaseNoticeDialog(
+                        versionName = ready?.versionName ?: "",
+                        notes = ready?.notes ?: "",
+                        loading = noticeState is UpdateViewModel.NoticeState.Loading,
+                        onConfirm = {
+                            store.releaseNoticeShown = true
+                            showNotice = false
+                        },
+                        onExit = { finishAffinity() },
+                    )
                 }
             }
         }

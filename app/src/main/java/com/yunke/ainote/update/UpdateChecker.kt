@@ -25,6 +25,12 @@ data class UpdateInfo(
     val force: Boolean,
 )
 
+/** 首次启动公告：清单中本应用最新条目的版本名与更新说明。 */
+data class ReleaseNotice(
+    val versionName: String,
+    val notes: String,
+)
+
 /**
  * 统一更新器接入：拉取清单 JSON，比对本地 versionCode，
  * 下载 APK 后拉起系统安装器（Android 不做静默安装）。
@@ -72,6 +78,29 @@ class UpdateChecker(private val context: Context) {
             sha256 = obj.optString("sha256", "").lowercase(),
             notes = obj.optString("notes", ""),
             force = obj.optBoolean("force", false),
+        )
+    }
+
+    /**
+     * 拉取清单中本应用条目的最新公告（版本名 + 更新说明），不做版本比对。
+     * 清单不可达、验签未通过或条目缺失时返回 null，由界面走兜底文案。
+     */
+    fun fetchNotice(): ReleaseNotice? {
+        val text = fetchManifestText() ?: return null
+        val root = runCatching { JSONObject(text) }.getOrNull() ?: return null
+        val apps = root.optJSONArray("apps") ?: return null
+        var entry: JSONObject? = null
+        for (i in 0 until apps.length()) {
+            val item = apps.optJSONObject(i) ?: continue
+            if (item.optString("packageName") == PACKAGE || item.optString("id") == PACKAGE) {
+                entry = item
+                break
+            }
+        }
+        val obj = entry ?: return null
+        return ReleaseNotice(
+            versionName = obj.optString("versionName", ""),
+            notes = obj.optString("notes", ""),
         )
     }
 
