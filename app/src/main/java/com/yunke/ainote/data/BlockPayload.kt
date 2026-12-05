@@ -89,9 +89,11 @@ fun NoteEntity.toBlocks(): List<BlockPayload> {
 fun List<BlockPayload>.deriveRawText(): String =
     filter { it.type == BlockType.TEXT }.joinToString("\n") { it.text }.trim()
 
-/** 由块派生子项 JSON（合并所有 LIST 块子项）。 */
+/** 由块派生子项 JSON（合并所有 LIST 块子项，丢弃纯空白子项）。 */
 fun List<BlockPayload>.deriveItemsJson(): String? {
-    val items = filter { it.type == BlockType.LIST }.flatMap { it.items }
+    val items = filter { it.type == BlockType.LIST }
+        .flatMap { it.items }
+        .filter { it.text.isNotBlank() }
     return items.takeIf { it.isNotEmpty() }?.toItemsJson()
 }
 

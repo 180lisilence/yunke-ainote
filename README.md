@@ -4,7 +4,7 @@
 
 - **在线展示页**：<https://180lisilence.github.io/yunke-ainote/>
 - **包名**：`com.yunke.ainote`
-- **版本**：versionCode 22 / versionName 1.7.1
+- **版本**：versionCode 23 / versionName 1.7.2
 - **平台**：Android，ABI arm64-v8a / x86_64，minSdk 24 / compileSdk 34 / targetSdk 34
 
 ## 功能亮点
