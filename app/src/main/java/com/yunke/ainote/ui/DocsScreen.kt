@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.yunke.ainote.data.AppConfig
 import com.yunke.ainote.data.AttachmentEntity
 import java.io.File
 import java.text.SimpleDateFormat
@@ -62,7 +63,7 @@ fun DocsScreen(
     }
 
     fun openAttachment(a: AttachmentEntity) {
-        val file = File(context.filesDir, "attachments/${a.storageName}")
+        val file = File(context.filesDir, "${AppConfig.DIR_ATTACHMENTS}/${a.storageName}")
         if (!file.exists()) {
             Toast.makeText(context, "文件已缺失，请重新添加", Toast.LENGTH_SHORT).show()
             return

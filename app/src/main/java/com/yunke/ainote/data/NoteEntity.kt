@@ -21,7 +21,7 @@ data class NoteEntity(
     val mood: String? = null,
     val todo: String? = null,
     /** text / voice */
-    val source: String = "text",
+    val source: String = AppConfig.SOURCE_TEXT,
     /** 内容形态，见 [NoteType]；旧数据默认 NOTE。 */
     val type: String = NoteType.NOTE.key,
     val folderId: String? = null,

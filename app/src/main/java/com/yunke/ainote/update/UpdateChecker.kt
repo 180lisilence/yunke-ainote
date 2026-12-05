@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
+import com.yunke.ainote.data.AppConfig
 import com.yunke.ainote.settings.SettingsStore
 import com.yunke.ainote.log.AppLog
 import org.json.JSONObject
@@ -41,8 +42,8 @@ class UpdateChecker(private val context: Context) {
 
     /** 本应用在统一商城的编号与包名，清单由更新器扫描后写入 manifest。 */
     companion object {
-        const val APP_NO = 2
-        const val PACKAGE = "com.yunke.ainote"
+        const val APP_NO = AppConfig.APP_NO
+        const val PACKAGE = AppConfig.PACKAGE_NAME
     }
 
     /** 拉取清单并返回比本地更新的条目；无更新或失败返回 null。 */
@@ -170,7 +171,7 @@ class UpdateChecker(private val context: Context) {
     fun download(info: UpdateInfo, onProgress: (Int) -> Unit): File {
         if (info.url.isBlank()) throw IllegalStateException("清单缺少下载地址")
         val outDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val out = File(outDir, "ainote-${info.versionCode}-${info.versionName}.apk")
+        val out = File(outDir, "${AppConfig.PACKAGE_NAME}-${info.versionCode}-${info.versionName}.apk")
         val tmp = File(outDir, out.name + ".part")
 
         val conn = (URL(info.url).openConnection() as HttpURLConnection).apply {

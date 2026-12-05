@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.yunke.ainote.data.AppConfig
 import com.yunke.ainote.data.AppDatabase
 import com.yunke.ainote.data.AttachmentEntity
 import com.yunke.ainote.data.AttachmentRepository
@@ -250,7 +251,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                             places = o.optString("places").ifBlank { null },
                             mood = o.optString("mood").ifBlank { null },
                             todo = o.optString("todo").ifBlank { null },
-                            source = o.optString("source", "text"),
+                            source = o.optString("source", AppConfig.SOURCE_TEXT),
                             type = o.optString("type", NoteType.NOTE.key),
                             folderId = o.optString("folderId").ifBlank { null },
                             isPinned = o.optBoolean("isPinned", false),
@@ -286,7 +287,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                             id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
                             noteId = o.optString("noteId"),
                             content = o.optString("content", ""), createdAt = o.optLong("createdAt", 0),
-                            reason = o.optString("reason", "edit"),
+                            reason = o.optString("reason", AppConfig.REASON_EDIT),
                         )
                     }
                 } ?: emptyList()
@@ -295,7 +296,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                         val o = runCatching { arr.getJSONObject(i) }.getOrNull() ?: return@mapNotNull null
                         ChatMessageEntity(
                             id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
-                            sessionId = o.optString("sessionId", "default"),
+                            sessionId = o.optString("sessionId", AppConfig.DEFAULT_SESSION_ID),
                             role = o.optString("role", "user"), content = o.optString("content", ""),
                             reasoning = o.optString("reasoning").ifBlank { null },
                             refs = o.optString("refs").ifBlank { null }, createdAt = o.optLong("createdAt", 0),
@@ -308,8 +309,8 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
-        const val BACKUP_SCHEMA = 2
-        const val PACKAGE = "com.yunke.ainote"
+        const val BACKUP_SCHEMA = AppConfig.BACKUP_SCHEMA
+        const val PACKAGE = AppConfig.PACKAGE_NAME
 
         fun sha256(text: String): String {
             val md = java.security.MessageDigest.getInstance("SHA-256")

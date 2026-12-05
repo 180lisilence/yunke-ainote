@@ -1,6 +1,7 @@
 package com.yunke.ainote.settings
 
 import android.content.Context
+import com.yunke.ainote.data.AppConfig
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -22,7 +23,7 @@ data class UsageSnapshot(
 /** 本地用量统计：累计 tokens + 最近请求记录（仅存本机）。 */
 class UsageStore(context: Context) {
 
-    private val sp = context.getSharedPreferences("ainote_usage", Context.MODE_PRIVATE)
+    private val sp = context.getSharedPreferences(AppConfig.PREFS_USAGE, Context.MODE_PRIVATE)
 
     @Synchronized
     fun record(model: String, promptTokens: Int, completionTokens: Int) {

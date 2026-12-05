@@ -38,7 +38,7 @@ class NoteRepository(
             val note = NoteEntity(
                 id = UUID.randomUUID().toString(),
                 rawText = rawText,
-                source = "text",
+                source = AppConfig.SOURCE_TEXT,
                 createdAt = now,
                 updatedAt = now,
             )
@@ -51,7 +51,7 @@ class NoteRepository(
                         noteId = existing.id,
                         content = existing.rawText,
                         createdAt = now,
-                        reason = "edit",
+                        reason = AppConfig.REASON_EDIT,
                     ),
                 )
             }
@@ -86,7 +86,7 @@ class NoteRepository(
                     folderId = folderId,
                     reminderAt = reminderAt,
                     locked = locked,
-                    source = "text",
+                    source = AppConfig.SOURCE_TEXT,
                     createdAt = now,
                     updatedAt = now,
                 ),
@@ -100,7 +100,7 @@ class NoteRepository(
                         noteId = existing.id,
                         content = existing.rawText,
                         createdAt = now,
-                        reason = "edit",
+                        reason = AppConfig.REASON_EDIT,
                     ),
                 )
             }
@@ -198,7 +198,7 @@ class NoteRepository(
                     reminderAt = reminderAt,
                     locked = locked,
                     isEncrypted = wantEncrypt,
-                    source = "text",
+                    source = AppConfig.SOURCE_TEXT,
                     createdAt = now,
                     updatedAt = now,
                 ),
@@ -212,7 +212,7 @@ class NoteRepository(
                         noteId = existing.id,
                         content = existing.rawText,
                         createdAt = now,
-                        reason = "edit",
+                        reason = AppConfig.REASON_EDIT,
                     ),
                 )
             }
@@ -279,7 +279,7 @@ class NoteRepository(
             places = places,
             mood = mood,
             todo = todo,
-            source = "ai",
+            source = AppConfig.SOURCE_AI,
             createdAt = now,
             updatedAt = now,
         )

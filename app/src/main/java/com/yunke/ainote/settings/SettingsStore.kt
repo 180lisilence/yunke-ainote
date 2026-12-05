@@ -1,6 +1,7 @@
 package com.yunke.ainote.settings
 
 import android.content.Context
+import com.yunke.ainote.data.AppConfig
 
 /** 对话通道：本地 GGUF 模型 / 云端 OpenAI 兼容 API。 */
 enum class ChannelType { LOCAL, REMOTE }
@@ -24,7 +25,7 @@ data class RemoteConfig(
 /** 配置持久化：通道选择 + 云端接入参数。 */
 class SettingsStore(private val context: Context) {
 
-    private val sp = context.getSharedPreferences("ainote_settings", Context.MODE_PRIVATE)
+    private val sp = context.getSharedPreferences(AppConfig.PREFS_MAIN, Context.MODE_PRIVATE)
 
     var channel: ChannelType
         get() = runCatching {

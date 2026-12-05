@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.yunke.ainote.ai.ExtractedNote
 import com.yunke.ainote.ai.NoteExtractor
+import com.yunke.ainote.data.AppConfig
 import com.yunke.ainote.data.AppDatabase
 import com.yunke.ainote.data.ChatMessageEntity
 import com.yunke.ainote.data.NoteEntity
@@ -429,7 +430,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
-        private const val SESSION_ID = "default"
+        private const val SESSION_ID = AppConfig.DEFAULT_SESSION_ID
         private const val MAX_HISTORY_PER_SESSION = 200
     }
 }

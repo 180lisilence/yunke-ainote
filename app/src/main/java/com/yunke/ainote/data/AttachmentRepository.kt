@@ -3,6 +3,7 @@ package com.yunke.ainote.data
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.yunke.ainote.data.AppConfig
 import kotlinx.coroutines.flow.Flow
 import java.io.File
 import java.util.UUID
@@ -22,7 +23,7 @@ class AttachmentRepository(
         dao.observeForNote(noteId)
 
     private val baseDir: File
-        get() = File(context.filesDir, "attachments").apply { mkdirs() }
+        get() = File(context.filesDir, AppConfig.DIR_ATTACHMENTS).apply { mkdirs() }
 
     /** 单个附件大小上限：50 MB，超限拒绝入库。 */
     private val maxSizeBytes: Long = 50L * 1024 * 1024

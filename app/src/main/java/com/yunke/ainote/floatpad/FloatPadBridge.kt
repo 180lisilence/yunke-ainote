@@ -1,6 +1,7 @@
 package com.yunke.ainote.floatpad
 
 import android.content.Context
+import com.yunke.ainote.data.AppConfig
 import com.yunke.ainote.data.AppDatabase
 import com.yunke.ainote.data.NoteEntity
 import com.yunke.ainote.data.NoteType
@@ -19,7 +20,7 @@ object FloatPadBridge {
             rawText = text,
             title = text.lineSequence().firstOrNull { it.isNotBlank() }?.take(20) ?: "速记",
             type = NoteType.NOTE.key,
-            source = "float",
+            source = AppConfig.SOURCE_FLOAT,
             createdAt = now,
             updatedAt = now,
         )

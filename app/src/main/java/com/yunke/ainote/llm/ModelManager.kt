@@ -2,6 +2,7 @@ package com.yunke.ainote.llm
 
 import android.content.Context
 import android.os.StatFs
+import com.yunke.ainote.data.AppConfig
 import com.yunke.ainote.log.AppLog
 import com.yunke.ainote.settings.SettingsStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,7 +44,7 @@ class ModelManager(context: Context) {
     /** 最近一次本地模型加载/对话失败原因，供界面透出。 */
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
-    val modelDir: File = File(appContext.filesDir, "models").apply { mkdirs() }
+    val modelDir: File = File(appContext.filesDir, AppConfig.DIR_MODELS).apply { mkdirs() }
 
     companion object {
         /** 内置 GGUF 落地文件名、下载地址与校验哈希。 */

@@ -19,5 +19,5 @@ data class RevisionEntity(
     val noteId: String,
     val content: String,
     val createdAt: Long,
-    val reason: String = "edit",
+    val reason: String = AppConfig.REASON_EDIT,
 )
