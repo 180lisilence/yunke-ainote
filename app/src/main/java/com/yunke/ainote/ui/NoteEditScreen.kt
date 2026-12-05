@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.yunke.ainote.data.BlockPayload
 import com.yunke.ainote.data.BlockType
+import com.yunke.ainote.data.CalcEvaluator
 import com.yunke.ainote.data.FolderEntity
 import com.yunke.ainote.data.ItemPayload
 import com.yunke.ainote.data.NoteEntity
@@ -172,6 +173,15 @@ fun NoteEditScreen(
                         onMoveDown = { if (index < blocks.lastIndex) blocks.add(index + 1, blocks.removeAt(index)) },
                         onDelete = { blocks.removeAt(index) },
                     )
+                    BlockType.CALC -> CalcBlockCard(
+                        block = block,
+                        canMoveUp = index > 0,
+                        canMoveDown = index < blocks.lastIndex,
+                        onItems = { updateBlock(index) { copy(items = it) } },
+                        onMoveUp = { if (index > 0) blocks.add(index - 1, blocks.removeAt(index)) },
+                        onMoveDown = { if (index < blocks.lastIndex) blocks.add(index + 1, blocks.removeAt(index)) },
+                        onDelete = { blocks.removeAt(index) },
+                    )
                 }
             }
 
@@ -185,6 +195,12 @@ fun NoteEditScreen(
                 }) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text("清单")
+                }
+                TextButton(onClick = {
+                    blocks.add(BlockPayload(type = BlockType.CALC, items = listOf(ItemPayload(text = ""))))
+                }) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("计算")
                 }
             }
 
@@ -332,6 +348,54 @@ private fun ListBlockCard(
         TextButton(onClick = { onItems(items + ItemPayload(text = "")) }) {
             Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Text("添加一条")
+        }
+    }
+}
+
+@Composable
+private fun CalcBlockCard(
+    block: BlockPayload,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onItems: (List<ItemPayload>) -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val items = block.items
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BlockHeader("计算", canMoveUp, canMoveDown, onMoveUp, onMoveDown, onDelete)
+        items.forEachIndexed { index, item ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = item.text,
+                    onValueChange = { v ->
+                        val result = CalcEvaluator.evaluate(v)
+                        onItems(items.toMutableList().also {
+                            it[index] = item.copy(text = v, extra = result)
+                        })
+                    },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("算式，如 12 * (3 + 5)") },
+                    singleLine = true,
+                )
+                Text(
+                    item.extra?.let { "= $it" } ?: "—",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (item.extra != null) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                IconButton(onClick = { onItems(items.toMutableList().also { it.removeAt(index) }) }) {
+                    Icon(Icons.Outlined.Delete, contentDescription = "删除算式")
+                }
+            }
+        }
+        TextButton(onClick = { onItems(items + ItemPayload(text = "")) }) {
+            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text("添加算式")
         }
     }
 }

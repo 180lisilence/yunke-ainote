@@ -5,11 +5,12 @@ import org.json.JSONObject
 import java.util.UUID
 
 /**
- * 笔记块类型。MVP 先支持两种可向下堆叠的块：
+ * 笔记块类型。可向下堆叠的块：
  * - [TEXT] 正文段：一段多行文本；
- * - [LIST] 清单：一组带完成态 / 备注的子项。
+ * - [LIST] 清单：一组带完成态 / 备注的子项；
+ * - [CALC] 计算：一组算式，子项 text=算式、extra=即时计算结果。
  */
-enum class BlockType { TEXT, LIST }
+enum class BlockType { TEXT, LIST, CALC }
 
 /**
  * 笔记块。一篇笔记由若干块纵向堆叠而成；块与块独立编辑、增删、排序。
@@ -85,18 +86,26 @@ fun NoteEntity.toBlocks(): List<BlockPayload> {
     return out
 }
 
-/** 由块派生正文（TEXT 块换行拼接），供旧读取链路（列表摘要 / 导图 / 对话 / 复习卡）使用。 */
+/** 由块派生正文（TEXT 块换行拼接；CALC 块算式行一并并入），供旧读取链路使用。 */
 fun List<BlockPayload>.deriveRawText(): String =
-    filter { it.type == BlockType.TEXT }.joinToString("\n") { it.text }.trim()
+    filter { it.type == BlockType.TEXT || it.type == BlockType.CALC }.joinToString("\n") { block ->
+        when (block.type) {
+            BlockType.CALC -> block.items.joinToString("\n") { it.text }
+            else -> block.text
+        }
+    }.trim()
 
-/** 由块派生子项 JSON（合并所有 LIST 块子项，丢弃纯空白子项）。 */
+/** 由块派生子项 JSON（合并 LIST / CALC 块子项，丢弃纯空白子项）。 */
 fun List<BlockPayload>.deriveItemsJson(): String? {
-    val items = filter { it.type == BlockType.LIST }
+    val items = filter { it.type == BlockType.LIST || it.type == BlockType.CALC }
         .flatMap { it.items }
         .filter { it.text.isNotBlank() }
     return items.takeIf { it.isNotEmpty() }?.toItemsJson()
 }
 
-/** 由块派生整篇主形态：含清单块记 LIST，否则 NOTE。 */
-fun List<BlockPayload>.deriveType(): String =
-    if (any { it.type == BlockType.LIST }) NoteType.LIST.key else NoteType.NOTE.key
+/** 由块派生整篇主形态：CALC 优先，其次 LIST，否则 NOTE。 */
+fun List<BlockPayload>.deriveType(): String = when {
+    any { it.type == BlockType.CALC } -> NoteType.CALC.key
+    any { it.type == BlockType.LIST } -> NoteType.LIST.key
+    else -> NoteType.NOTE.key
+}
