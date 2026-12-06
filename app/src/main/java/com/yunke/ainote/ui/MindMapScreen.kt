@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,6 +70,9 @@ fun MindMapScreen(
 ) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = notes.firstOrNull { it.id == selectedId }
+
+    // 画布态拦截系统返回：先退回选笔记列表，不直接退出 App
+    BackHandler(enabled = selected != null) { selectedId = null }
 
     if (selected == null) {
         NotePicker(notes = notes, decrypt = decrypt, onPick = { selectedId = it.id })
