@@ -18,6 +18,10 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.Toast
 import com.yunke.ainote.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 悬浮速记窗：悬浮窗权限下叠加一个可拖动的输入面板。
@@ -117,11 +121,25 @@ class FloatPadService : Service() {
         closeBtn.setOnClickListener { stopSelf() }
         saveBtn.setOnClickListener {
             val text = input.text.toString().trim()
-            if (text.isNotBlank()) {
-                FloatPadBridge.onSaveNote(this, text)
-                Toast.makeText(this, "已速记", Toast.LENGTH_SHORT).show()
+            if (text.isEmpty()) {
+                Toast.makeText(this, "先写点内容再保存", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
             }
-            stopSelf()
+            saveBtn.isEnabled = false
+            // 切到 IO 写库，结果回到主线程给明确反馈，成功后再关窗
+            CoroutineScope(Dispatchers.IO).launch {
+                var ok = false
+                FloatPadBridge.onSaveNote(this@FloatPadService, text) { success -> ok = success }
+                withContext(Dispatchers.Main) {
+                    if (ok) {
+                        Toast.makeText(this@FloatPadService, "已保存到速记", Toast.LENGTH_SHORT).show()
+                        stopSelf()
+                    } else {
+                        saveBtn.isEnabled = true
+                        Toast.makeText(this@FloatPadService, "保存失败，请重试", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
         }
 
         // 简单拖动：只绑标题栏区域，避免与输入框点击/输入冲突
