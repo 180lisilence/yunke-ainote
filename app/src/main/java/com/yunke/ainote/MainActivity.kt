@@ -15,10 +15,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yunke.ainote.data.NoteEntity
 import com.yunke.ainote.data.NoteType
@@ -82,7 +84,14 @@ class MainActivity : ComponentActivity() {
             }
             YunKeTheme(mode = themeMode, fontScale = fontScale, fontFamily = fontFamily) {
                 var tab by remember { mutableStateOf(MainTab.Notes) }
-                var secondary by remember { mutableStateOf<Secondary?>(null) }
+                val secondaryStack = remember { mutableStateListOf<Secondary>() }
+                val secondary = secondaryStack.lastOrNull()
+                val openSecondary: (Secondary) -> Unit = { target ->
+                    if (secondaryStack.lastOrNull() != target) secondaryStack.add(target)
+                }
+                val popSecondary: () -> Unit = {
+                    if (secondaryStack.isNotEmpty()) secondaryStack.removeAt(secondaryStack.lastIndex)
+                }
                 var autoSync by rememberSaveable { mutableStateOf(store.autoSync) }
                 var syncOnCellular by rememberSaveable { mutableStateOf(store.syncOnCellular) }
                 var editingNew by remember { mutableStateOf(false) }
@@ -121,8 +130,9 @@ class MainActivity : ComponentActivity() {
                     return@YunKeTheme
                 }
 
-                Scaffold(
-                    bottomBar = {
+                BackHandler(enabled = secondaryStack.isNotEmpty()) { popSecondary() }
+
+                Scaffold(                    bottomBar = {
                         if (secondary == null) {
                             NavigationBar {
                                 MainTab.entries.forEach { item ->
@@ -130,7 +140,7 @@ class MainActivity : ComponentActivity() {
                                         selected = tab == item,
                                         onClick = {
                                             tab = item
-                                            secondary = null
+                                            secondaryStack.clear()
                                         },
                                         label = { Text(item.label) },
                                         icon = { Icon(iconFor(item), contentDescription = item.label) },
@@ -159,7 +169,7 @@ class MainActivity : ComponentActivity() {
                                         editTarget = it
                                     },
                                     onDelete = { vm.delete(it) },
-                                    onOpenChat = { secondary = Secondary.Chat },
+                                    onOpenChat = { openSecondary(Secondary.Chat) },
                                 )
 
                                 MainTab.Todo -> TodoScreen(
@@ -214,7 +224,7 @@ class MainActivity : ComponentActivity() {
                                         syncOnCellular = it
                                         store.syncOnCellular = it
                                     },
-                                    onOpenSecondary = { secondary = it },
+                                    onOpenSecondary = { openSecondary(it) },
                                 )
                             }
 
@@ -237,7 +247,7 @@ class MainActivity : ComponentActivity() {
                                 onSaveParams = { chatVm.saveChatParams(it) },
                                 usage = usage,
                                 onClearUsage = { chatVm.clearUsage() },
-                                onBack = { secondary = null },
+                                onBack = { popSecondary() },
                                 onSend = { chatVm.send(it) },
                                 isSending = isSending,
                             )
@@ -262,7 +272,7 @@ class MainActivity : ComponentActivity() {
                                         ).show()
                                     }
                                 },
-                                onBack = { secondary = null },
+                                onBack = { popSecondary() },
                             )
 
                             Secondary.Folders -> FolderScreen(                                folders = folders,
@@ -273,10 +283,10 @@ class MainActivity : ComponentActivity() {
                                 onOpenNotes = { folderId ->
                                     openedFolder = folderId
                                     vm.setFolderFilter(folderId)
-                                    secondary = null
+                                    secondaryStack.clear()
                                     tab = MainTab.Notes
                                 },
-                                onBack = { secondary = null },
+                                onBack = { popSecondary() },
                             )
 
                             Secondary.Calendar -> CalendarScreen(
@@ -285,14 +295,14 @@ class MainActivity : ComponentActivity() {
                                     editingNew = false
                                     editTarget = it
                                 },
-                                onBack = { secondary = null },
+                                onBack = { popSecondary() },
                             )
 
                             Secondary.Trash -> TrashScreen(
                                 trash = trash,
                                 onRestore = { vm.restore(it) },
                                 onPurge = { vm.permanentDelete(it) },
-                                onBack = { secondary = null },
+                                onBack = { popSecondary() },
                             )
 
                             Secondary.Settings -> SettingsScreen(
@@ -313,15 +323,19 @@ class MainActivity : ComponentActivity() {
                                 },
                                 updateVm = updateVm,
                                 noteVm = vm,
-                                onBack = { secondary = null },
+                                onBack = { popSecondary() },
                             )
 
-                            Secondary.Logs -> LogScreen(onBack = { secondary = null })
+                            Secondary.Logs -> LogScreen(onBack = { popSecondary() })
                         }
                     }
                 }
 
                 if (editingNew || editTarget != null) {
+                    BackHandler(enabled = true) {
+                        editingNew = false
+                        editTarget = null
+                    }
                     val note = editTarget
                     val decrypted = note?.let { if (it.isEncrypted) vm.decryptNote(it) else it }
                     val lockedBlocked = note != null && note.isEncrypted && decrypted == null
