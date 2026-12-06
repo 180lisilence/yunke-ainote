@@ -123,17 +123,19 @@ class MainActivity : ComponentActivity() {
 
                 Scaffold(
                     bottomBar = {
-                        NavigationBar {
-                            MainTab.entries.forEach { item ->
-                                NavigationBarItem(
-                                    selected = tab == item,
-                                    onClick = {
-                                        tab = item
-                                        secondary = null
-                                    },
-                                    label = { Text(item.label) },
-                                    icon = { Icon(iconFor(item), contentDescription = item.label) },
-                                )
+                        if (secondary == null) {
+                            NavigationBar {
+                                MainTab.entries.forEach { item ->
+                                    NavigationBarItem(
+                                        selected = tab == item,
+                                        onClick = {
+                                            tab = item
+                                            secondary = null
+                                        },
+                                        label = { Text(item.label) },
+                                        icon = { Icon(iconFor(item), contentDescription = item.label) },
+                                    )
+                                }
                             }
                         }
                     },

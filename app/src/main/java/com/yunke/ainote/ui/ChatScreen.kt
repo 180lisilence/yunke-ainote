@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,6 +87,13 @@ fun ChatScreen(
     var showRemoteDialog by rememberSaveable { mutableStateOf(false) }
     var showParamsDialog by rememberSaveable { mutableStateOf(false) }
     var showUsageDialog by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -126,7 +136,8 @@ fun ChatScreen(
             }
 
             LazyColumn(
-                Modifier.weight(1f).padding(16.dp),
+                state = listState,
+                modifier = Modifier.weight(1f).padding(16.dp).imePadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(messages, key = { it.id }) { msg ->
@@ -134,7 +145,7 @@ fun ChatScreen(
                 }
             }
             Row(
-                Modifier.padding(12.dp),
+                Modifier.padding(12.dp).imePadding(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedTextField(
