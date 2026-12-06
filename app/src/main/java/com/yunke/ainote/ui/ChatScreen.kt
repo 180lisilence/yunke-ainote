@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -491,12 +492,14 @@ private fun MessageBubble(msg: ChatMessage) {
                         )
                     }
                     if (expanded) {
-                        Text(
-                            reasoning,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp),
-                        )
+                        SelectionContainer {
+                            Text(
+                                reasoning,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -509,12 +512,14 @@ private fun MessageBubble(msg: ChatMessage) {
                 },
             ) {
                 val pending = msg.role != "user" && msg.content.isBlank()
-                Text(
-                    if (pending) "正在思考…" else msg.content,
-                    style = if (pending) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyLarge,
-                    color = if (pending) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(12.dp),
-                )
+                SelectionContainer {
+                    Text(
+                        if (pending) "正在思考…" else msg.content,
+                        style = if (pending) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyLarge,
+                        color = if (pending) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
             }
         }
     }
