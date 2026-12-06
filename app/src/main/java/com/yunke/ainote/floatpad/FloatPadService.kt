@@ -11,7 +11,9 @@ import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
+import android.view.WindowManager
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.Toast
@@ -83,9 +85,13 @@ class FloatPadService : Service() {
                 android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else
                 @Suppress("DEPRECATION") android.view.WindowManager.LayoutParams.TYPE_PHONE,
-            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            // 去掉 FLAG_NOT_FOCUSABLE：否则窗口不能获焦，EditText 拉不起输入法。
+            // NOT_TOUCH_MODAL 让窗口外触摸仍可穿透到下层；ADJUST_RESIZE 跟随键盘收缩。
+            android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT,
         )
+        params.softInputMode = android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         params.gravity = Gravity.TOP or Gravity.START
         params.x = 40
         params.y = 120
@@ -94,6 +100,19 @@ class FloatPadService : Service() {
         val input = container.findViewById<EditText>(R.id.float_input)
         val closeBtn = container.findViewById<ImageButton>(R.id.float_close)
         val saveBtn = container.findViewById<ImageButton>(R.id.float_save)
+
+        // 点击输入框主动获焦并拉起输入法
+        input.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) {
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                imm.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
+        input.setOnClickListener {
+            input.requestFocus()
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            imm.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
 
         closeBtn.setOnClickListener { stopSelf() }
         saveBtn.setOnClickListener {
@@ -105,21 +124,22 @@ class FloatPadService : Service() {
             stopSelf()
         }
 
-        // 简单拖动
+        // 简单拖动：只绑标题栏区域，避免与输入框点击/输入冲突
+        val titleBar = container.findViewById<View>(R.id.float_title_bar)
         var startX = 0
         var startY = 0
         var touchX = 0f
         var touchY = 0f
-        container.setOnTouchListener { _, event ->
+        titleBar?.setOnTouchListener { _, event ->
             when (event.action) {
-                android.view.MotionEvent.ACTION_DOWN -> {
+                MotionEvent.ACTION_DOWN -> {
                     startX = params.x
                     startY = params.y
                     touchX = event.rawX
                     touchY = event.rawY
                     true
                 }
-                android.view.MotionEvent.ACTION_MOVE -> {
+                MotionEvent.ACTION_MOVE -> {
                     params.x = startX + (event.rawX - touchX).toInt()
                     params.y = startY + (event.rawY - touchY).toInt()
                     windowManager.updateViewLayout(container, params)
