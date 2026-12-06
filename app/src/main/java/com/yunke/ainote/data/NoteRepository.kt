@@ -287,6 +287,34 @@ class NoteRepository(
         return note.id
     }
 
+    /**
+     * 把一条 AI 对话回复直接存为笔记。
+     * @return 保存成功返回笔记 ID；重复内容返回已有 ID；写库异常返回 null。
+     */
+    suspend fun saveChatReply(content: String): String? {
+        val body = content.trim()
+        if (body.isEmpty()) return null
+        val now = System.currentTimeMillis()
+        val safeTitle = body.lineSequence().firstOrNull { it.isNotBlank() }?.take(20) ?: "对话摘录"
+
+        findDuplicate(safeTitle, body)?.let { return it }
+
+        return runCatching {
+            val note = NoteEntity(
+                id = UUID.randomUUID().toString(),
+                rawText = body,
+                cleanedText = body,
+                title = safeTitle,
+                summary = body.take(60),
+                source = AppConfig.SOURCE_AI,
+                createdAt = now,
+                updatedAt = now,
+            )
+            dao.upsert(note)
+            note.id
+        }.getOrNull()
+    }
+
     /** 在近期活动笔记中找标题或正文开头一致的重复项；返回其 ID。 */
     private suspend fun findDuplicate(title: String, body: String): String? {
         val t = title.trim().lowercase()

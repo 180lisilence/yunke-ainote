@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
                 val trash by vm.trash.collectAsStateWithLifecycle()
                 val attachments by vm.attachments.collectAsStateWithLifecycle()
                 val chatMessages by chatVm.messages.collectAsStateWithLifecycle()
+                val saveNoteFeedback by chatVm.saveNoteFeedback.collectAsStateWithLifecycle()
                 val modelState by chatVm.modelState.collectAsStateWithLifecycle()
                 val models by chatVm.models.collectAsStateWithLifecycle()
                 val currentModel by chatVm.currentModel.collectAsStateWithLifecycle()
@@ -249,6 +250,8 @@ class MainActivity : ComponentActivity() {
                                 onClearUsage = { chatVm.clearUsage() },
                                 onBack = { popSecondary() },
                                 onSend = { chatVm.send(it) },
+                                saveNoteFeedback = saveNoteFeedback,
+                                onSaveReplyToNote = { id, content -> chatVm.saveReplyToNote(id, content) },
                                 isSending = isSending,
                             )
 

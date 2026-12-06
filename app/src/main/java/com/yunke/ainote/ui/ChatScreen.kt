@@ -81,6 +81,8 @@ fun ChatScreen(
     onClearUsage: () -> Unit,
     onBack: () -> Unit,
     onSend: (String) -> Unit,
+    saveNoteFeedback: Map<String, String> = emptyMap(),
+    onSaveReplyToNote: (String, String) -> Unit = { _, _ -> },
     isSending: Boolean = false,
 ) {
     var input by rememberSaveable { mutableStateOf("") }
@@ -141,7 +143,11 @@ fun ChatScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(messages, key = { it.id }) { msg ->
-                    MessageBubble(msg)
+                    MessageBubble(
+                        msg = msg,
+                        feedback = saveNoteFeedback[msg.id],
+                        onSaveReply = { onSaveReplyToNote(msg.id, msg.content) },
+                    )
                 }
             }
             Row(
@@ -481,8 +487,13 @@ private fun ModelPickerDialog(
 }
 
 @Composable
-private fun MessageBubble(msg: ChatMessage) {
+private fun MessageBubble(
+    msg: ChatMessage,
+    feedback: String?,
+    onSaveReply: () -> Unit,
+) {
     val isUser = msg.role == "user"
+    val pending = msg.role != "user" && msg.content.isBlank()
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
@@ -522,13 +533,34 @@ private fun MessageBubble(msg: ChatMessage) {
                     MaterialTheme.colorScheme.surfaceVariant
                 },
             ) {
-                val pending = msg.role != "user" && msg.content.isBlank()
                 SelectionContainer {
                     Text(
                         if (pending) "正在思考…" else msg.content,
                         style = if (pending) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyLarge,
                         color = if (pending) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
+            // 助手有效回复：提供明确的“存为笔记”操作与反馈
+            if (!isUser && !pending) {
+                TextButton(
+                    onClick = onSaveReply,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
+                    Text(
+                        "存为笔记",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                feedback?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (it.startsWith("保存失败")) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp),
                     )
                 }
             }

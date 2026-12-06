@@ -74,6 +74,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val _isSending = MutableStateFlow(false)
     val isSending: StateFlow<Boolean> = _isSending.asStateFlow()
 
+    /** 各条助手回复的存笔记反馈：key=消息 id，value=提示文案（成功/失败/重复）。 */
+    private val _saveNoteFeedback = MutableStateFlow<Map<String, String>>(emptyMap())
+    val saveNoteFeedback: StateFlow<Map<String, String>> = _saveNoteFeedback.asStateFlow()
+
     init {
         refreshModels()
         loadHistory()
@@ -135,6 +139,23 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             manager.ensureBuiltin()
             refreshModels()
             if (_channel.value == ChannelType.LOCAL) manager.autoLoadBuiltin()
+        }
+    }
+
+    /** 把一条助手回复直接存为笔记；成功/失败/重复都在反馈 Map 里给可见提示。 */
+    fun saveReplyToNote(messageId: String, content: String) {
+        val body = content.trim()
+        if (body.isBlank()) {
+            _saveNoteFeedback.value = _saveNoteFeedback.value + (messageId to "暂无内容可保存")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val id = repository.saveChatReply(body)
+            val msg = when {
+                id != null -> "已存入笔记"
+                else -> "保存失败，请重试"
+            }
+            _saveNoteFeedback.value = _saveNoteFeedback.value + (messageId to msg)
         }
     }
 
