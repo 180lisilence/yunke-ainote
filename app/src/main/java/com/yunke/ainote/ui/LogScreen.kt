@@ -20,18 +20,26 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.widget.Toast
 import com.yunke.ainote.log.AppLog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LogScreen(onBack: () -> Unit) {
     val entries by AppLog.entries.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
 
     Scaffold(
         topBar = {
@@ -40,6 +48,30 @@ fun LogScreen(onBack: () -> Unit) {
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            if (entries.isEmpty()) {
+                                Toast.makeText(context, "暂无日志可复制", Toast.LENGTH_SHORT).show()
+                                return@IconButton
+                            }
+                            clipboard.setText(AnnotatedString(AppLog.dump()))
+                            Toast.makeText(context, "日志已复制", Toast.LENGTH_SHORT).show()
+                        },
+                        enabled = entries.isNotEmpty(),
+                    ) {
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = "复制日志")
+                    }
+                    IconButton(
+                        onClick = {
+                            AppLog.clear()
+                            Toast.makeText(context, "日志已清空", Toast.LENGTH_SHORT).show()
+                        },
+                        enabled = entries.isNotEmpty(),
+                    ) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "清空日志")
                     }
                 },
             )

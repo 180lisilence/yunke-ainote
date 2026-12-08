@@ -47,4 +47,15 @@ object AppLog {
     fun e(tag: String, message: String, t: Throwable? = null) = record("E", tag, message, t)
     fun w(tag: String, message: String, t: Throwable? = null) = record("W", tag, message, t)
     fun i(tag: String, message: String) = record("I", tag, message)
+
+    /** 清空界面内存缓冲；系统 logcat 不受影响。 */
+    @Synchronized
+    fun clear() {
+        _entries.value = emptyList()
+    }
+
+    /** 把当前缓冲格式化为纯文本，便于整段复制检修。 */
+    fun dump(): String = _entries.value.joinToString("\n") {
+        "[${it.time}] [${it.level}] ${it.tag}: ${it.message}"
+    }
 }

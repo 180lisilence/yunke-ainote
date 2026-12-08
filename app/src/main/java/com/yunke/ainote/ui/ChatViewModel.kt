@@ -162,6 +162,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun send(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || _isSending.value) return
+        // 进入即占用发送锁，避免连发并发进入同一原生引擎导致上下文竞争崩溃
+        _isSending.value = true
 
         val history = recentHistory(skipLastUser = false)
         val userMsg = ChatMessage(role = "user", content = trimmed)

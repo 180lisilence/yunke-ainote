@@ -46,6 +46,9 @@ class ModelManager(context: Context) {
 
     val modelDir: File = File(appContext.filesDir, AppConfig.DIR_MODELS).apply { mkdirs() }
 
+    /** 引擎锁：llama.cpp 上下文非线程安全，加载/推理/释放必须串行，杜绝并发 decode 竞争。 */
+    private val engineLock = Any()
+
     companion object {
         /** 内置 GGUF 落地文件名、下载地址与校验哈希。 */
         const val BUILTIN_MODEL_NAME = "Qwen3-0.6B-Q4_0.gguf"
@@ -143,7 +146,7 @@ class ModelManager(context: Context) {
             ?.sortedByDescending { it.lastModified() }
             ?: emptyList()
 
-    fun load(modelPath: String) {
+    fun load(modelPath: String) = synchronized(engineLock) {
         _state.value = ModelState.LOADING
         try {
             engine.load(modelPath)
@@ -171,7 +174,7 @@ class ModelManager(context: Context) {
         }
     }
 
-    fun chat(prompt: String): String = engine.chat(prompt)
+    fun chat(prompt: String): String = synchronized(engineLock) { engine.chat(prompt) }
 
     private fun availableBytes(): Long =
         runCatching { StatFs(modelDir.absolutePath).availableBytes }.getOrDefault(0L)
@@ -189,7 +192,7 @@ class ModelManager(context: Context) {
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    fun release() {
+    fun release() = synchronized(engineLock) {
         engine.release()
         _currentModel.value = null
         _lastError.value = null
