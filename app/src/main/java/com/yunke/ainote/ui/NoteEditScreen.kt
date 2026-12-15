@@ -321,25 +321,14 @@ private fun ListBlockCard(
                 Checkbox(checked = item.done, onCheckedChange = {
                     onItems(items.toMutableList().also { it[index] = item.copy(done = !item.done) })
                 })
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OutlinedTextField(
-                        value = item.text,
-                        onValueChange = { v ->
-                            onItems(items.toMutableList().also { it[index] = item.copy(text = v) })
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("条目") },
-                    )
-                    OutlinedTextField(
-                        value = item.extra ?: "",
-                        onValueChange = { v ->
-                            onItems(items.toMutableList().also { it[index] = item.copy(extra = v.ifBlank { null }) })
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("备注 / 链接（可选）") },
-                        singleLine = true,
-                    )
-                }
+                OutlinedTextField(
+                    value = item.text,
+                    onValueChange = { v ->
+                        onItems(items.toMutableList().also { it[index] = item.copy(text = v) })
+                    },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    placeholder = { Text("条目") },
+                )
                 IconButton(onClick = { onItems(items.toMutableList().also { it.removeAt(index) }) }) {
                     Icon(Icons.Outlined.Delete, contentDescription = "删除条目")
                 }

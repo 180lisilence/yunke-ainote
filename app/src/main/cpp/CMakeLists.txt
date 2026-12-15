@@ -20,6 +20,10 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(LLAMA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/llama.cpp")
 add_subdirectory(${LLAMA_DIR} ${CMAKE_BINARY_DIR}/llama.cpp)
 
+# 关闭 llama 目标的 unity 聚合编译：Windows 中文路径下 unity 文件内
+# #include 的绝对路径会编码损坏，改为逐文件编译可兼容非 ASCII 路径。
+set_target_properties(llama PROPERTIES UNITY_BUILD OFF)
+
 add_library(ainote-llm SHARED llm_jni.cpp)
 
 target_include_directories(ainote-llm PRIVATE

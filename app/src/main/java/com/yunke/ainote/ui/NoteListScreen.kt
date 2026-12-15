@@ -277,7 +277,7 @@ private fun noteSubtitle(note: NoteEntity): String {
         }
         else -> {
             val done = items.count { it.done }
-            val first = items.firstOrNull()?.text.orEmpty()
+            val first = items.firstOrNull()?.text?.ifBlank { items.firstOrNull()?.extra.orEmpty() }.orEmpty()
             "$done/${items.size} $first".trim()
         }
     }
