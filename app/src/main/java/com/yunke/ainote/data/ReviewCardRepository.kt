@@ -6,7 +6,7 @@ import java.util.UUID
 enum class ReviewRating { AGAIN, HARD, GOOD }
 
 /**
- * 复习卡仓库：规则从笔记成卡 + 本地 SM-2 简化间隔调度。全程离线，不调模型、不连服务端。
+ * 复习卡仓库：规则从笔记成卡 + 本地 FSRS-6 间隔调度。全程离线，不调模型、不连服务端。
  */
 class ReviewCardRepository(
     private val dao: ReviewCardDao,
@@ -41,7 +41,10 @@ class ReviewCardRepository(
                     state = STATE_NEW,
                     dueAt = now,
                     intervalMin = 0,
-                    ease = EASE_INIT,
+                    stability = 0f,
+                    difficulty = 5f,
+                    elapsedDays = 0f,
+                    scheduledDays = 0f,
                     reps = 0,
                     lapses = 0,
                     lastReviewAt = null,
@@ -54,56 +57,43 @@ class ReviewCardRepository(
         return added
     }
 
-    /** 评分后按 SM-2 简化规则重排下次到期时间。 */
+    /** 评分后按 FSRS-6 规则重排下次到期时间与记忆状态。 */
     suspend fun review(cardId: String, rating: ReviewRating) {
         val card = dao.getById(cardId) ?: return
         val now = System.currentTimeMillis()
 
-        val newEase = when (rating) {
-            ReviewRating.AGAIN -> (card.ease - 0.2f).coerceAtLeast(EASE_MIN)
-            ReviewRating.HARD -> (card.ease - 0.15f).coerceAtLeast(EASE_MIN)
-            ReviewRating.GOOD -> card.ease
+        val result = if (card.reps == 0 && card.lastReviewAt == null) {
+            // 新卡首次评分：用评分对应的初始稳定度/难度
+            FsrsScheduler.initialState(rating)
+        } else {
+            val elapsedDays = if (card.lastReviewAt != null) {
+                ((now - card.lastReviewAt) / 86_400_000.0).toFloat()
+            } else 0f
+            FsrsScheduler.schedule(
+                stability = card.stability,
+                difficulty = card.difficulty,
+                elapsedDays = elapsedDays,
+                rating = rating,
+            )
         }
 
-        val newInterval: Long
-        val newState: Int
-        val newReps: Int
-        val newLapses: Int
-        when (rating) {
-            ReviewRating.AGAIN -> {
-                newInterval = MIN_AGAIN_MIN
-                newState = STATE_LEARNING
-                newReps = card.reps
-                newLapses = card.lapses + 1
-            }
-            ReviewRating.HARD -> {
-                newReps = card.reps + 1
-                newState = STATE_REVIEW
-                newLapses = card.lapses
-                newInterval = if (card.reps == 0) {
-                    (DAY_MIN * 0.6).toLong()
-                } else {
-                    (card.intervalMin * newEase.coerceAtLeast(1.3f)).toLong().coerceAtLeast(DAY_MIN / 2)
-                }
-            }
-            ReviewRating.GOOD -> {
-                newReps = card.reps + 1
-                newState = STATE_REVIEW
-                newLapses = card.lapses
-                newInterval = if (card.reps == 0) {
-                    DAY_MIN
-                } else {
-                    (card.intervalMin * card.ease).toLong().coerceAtLeast(DAY_MIN)
-                }
-            }
+        val newReps = card.reps + 1
+        val newLapses = card.lapses + if (rating == ReviewRating.AGAIN) 1 else 0
+        val newState = when {
+            rating == ReviewRating.AGAIN -> STATE_RELEARNING
+            card.state == STATE_NEW || card.state == STATE_LEARNING -> STATE_REVIEW
+            else -> STATE_REVIEW
         }
 
         dao.upsert(
             card.copy(
                 state = newState,
-                dueAt = now + newInterval * 60_000L,
-                intervalMin = newInterval,
-                ease = newEase,
+                dueAt = now + result.intervalMin * 60_000L,
+                intervalMin = result.intervalMin,
+                stability = result.stability,
+                difficulty = result.difficulty,
+                elapsedDays = result.elapsedDays,
+                scheduledDays = result.scheduledDays,
                 reps = newReps,
                 lapses = newLapses,
                 lastReviewAt = now,
@@ -148,11 +138,8 @@ class ReviewCardRepository(
         private const val STATE_NEW = 0
         private const val STATE_LEARNING = 1
         private const val STATE_REVIEW = 2
+        private const val STATE_RELEARNING = 3
 
-        private const val EASE_INIT = 2.5f
-        private const val EASE_MIN = 1.3f
-        private const val MIN_AGAIN_MIN = 10L
-        private const val DAY_MIN = 1440L
         private const val MAX_CARDS_PER_NOTE = 8
         private const val FRONT_MAX = 16
     }

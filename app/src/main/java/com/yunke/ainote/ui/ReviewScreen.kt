@@ -141,7 +141,7 @@ fun ReviewScreen(
                                     }
                                 }
                                 Text(
-                                    "下次到期 ${formatDue(current.dueAt)}",
+                                    "下次到期 ${formatDue(current.dueAt)} · 稳定度 ${formatStability(current.stability)} 天",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -201,3 +201,6 @@ private fun RatingButton(label: String, modifier: Modifier, onClick: () -> Unit)
 
 private fun formatDue(ts: Long): String =
     SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(ts))
+
+private fun formatStability(days: Float): String =
+    if (days <= 0f) "--" else String.format(Locale.getDefault(), "%.1f", days)
