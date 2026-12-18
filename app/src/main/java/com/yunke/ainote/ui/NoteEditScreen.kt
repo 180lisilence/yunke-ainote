@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -29,6 +30,8 @@ import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -67,12 +70,15 @@ fun NoteEditScreen(
     onDelete: (String) -> Unit,
 ) {
     val source = decrypted ?: existing
+    val isNew = source == null
     var title by remember { mutableStateOf(source?.title ?: "") }
     var folderId by remember { mutableStateOf(source?.folderId) }
     var folderMenuOpen by remember { mutableStateOf(false) }
     var reminderAt by remember { mutableStateOf(source?.reminderAt) }
     var locked by remember { mutableStateOf(source?.locked ?: false) }
     var showTimePicker by remember { mutableStateOf(false) }
+    /** 新建时折叠高级选项（文件夹/提醒/加锁/添加块），默认只留标题与大正文框。 */
+    var advancedOpen by remember { mutableStateOf(!isNew) }
 
     val blocks = remember {
         mutableStateListOf<BlockPayload>().apply {
@@ -116,8 +122,7 @@ fun NoteEditScreen(
         },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).padding(16.dp)
-                .verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().padding(padding).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             OutlinedTextField(
@@ -128,31 +133,7 @@ fun NoteEditScreen(
                 singleLine = true,
             )
 
-            // 归属文件夹
-            ExposedDropdownMenuBox(expanded = folderMenuOpen, onExpandedChange = { folderMenuOpen = it }) {
-                val folderName = folders.firstOrNull { it.id == folderId }?.name ?: "未分类"
-                OutlinedTextField(
-                    value = folderName,
-                    onValueChange = {},
-                    readOnly = true,
-                    modifier = Modifier.fillMaxWidth().menuAnchor(),
-                    label = { Text("所属文件夹") },
-                )
-                androidx.compose.material3.DropdownMenu(expanded = folderMenuOpen, onDismissRequest = { folderMenuOpen = false }) {
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("未分类") },
-                        onClick = { folderId = null; folderMenuOpen = false },
-                    )
-                    folders.forEach { f ->
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text(f.name) },
-                            onClick = { folderId = f.id; folderMenuOpen = false },
-                        )
-                    }
-                }
-            }
-
-            // 块堆叠区
+            // 块堆叠区：正文块占满剩余主体高度，框内滚动。
             blocks.forEachIndexed { index, block ->
                 when (block.type) {
                     BlockType.TEXT -> TextBlockCard(
@@ -163,6 +144,7 @@ fun NoteEditScreen(
                         onMoveUp = { if (index > 0) blocks.add(index - 1, blocks.removeAt(index)) },
                         onMoveDown = { if (index < blocks.lastIndex) blocks.add(index + 1, blocks.removeAt(index)) },
                         onDelete = { blocks.removeAt(index) },
+                        fillHeight = true,
                     )
                     BlockType.LIST -> ListBlockCard(
                         block = block,
@@ -185,52 +167,88 @@ fun NoteEditScreen(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(onClick = { blocks.add(BlockPayload(type = BlockType.TEXT, text = "")) }) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("正文段")
-                }
-                TextButton(onClick = {
-                    blocks.add(BlockPayload(type = BlockType.LIST, items = listOf(ItemPayload(text = ""))))
-                }) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("清单")
-                }
-                TextButton(onClick = {
-                    blocks.add(BlockPayload(type = BlockType.CALC, items = listOf(ItemPayload(text = ""))))
-                }) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("计算")
-                }
-            }
-
-            // 提醒时间
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("提醒", style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    reminderAt?.let { formatTime(it) } ?: "未设置",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // 高级选项折叠开关：新建时默认收起，展开后才显示文件夹/提醒/加锁/添加块。
+            TextButton(onClick = { advancedOpen = !advancedOpen }) {
+                Icon(
+                    if (advancedOpen) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
                 )
-                TextButton(onClick = { showTimePicker = true }) {
-                    Text(if (reminderAt == null) "设置时间" else "修改")
-                }
-                if (reminderAt != null) {
-                    TextButton(onClick = { reminderAt = null }) { Text("取消提醒") }
-                }
+                Text(if (advancedOpen) "收起选项" else "更多选项（文件夹 / 提醒 / 加锁 / 清单 / 计算）")
             }
 
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Checkbox(checked = locked, onCheckedChange = { locked = it })
-                Text("加锁此笔记", style = MaterialTheme.typography.bodyLarge)
+            if (advancedOpen) {
+                // 归属文件夹
+                ExposedDropdownMenuBox(expanded = folderMenuOpen, onExpandedChange = { folderMenuOpen = it }) {
+                    val folderName = folders.firstOrNull { it.id == folderId }?.name ?: "未分类"
+                    OutlinedTextField(
+                        value = folderName,
+                        onValueChange = {},
+                        readOnly = true,
+                        modifier = Modifier.fillMaxWidth().menuAnchor(),
+                        label = { Text("所属文件夹") },
+                    )
+                    androidx.compose.material3.DropdownMenu(expanded = folderMenuOpen, onDismissRequest = { folderMenuOpen = false }) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("未分类") },
+                            onClick = { folderId = null; folderMenuOpen = false },
+                        )
+                        folders.forEach { f ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(f.name) },
+                                onClick = { folderId = f.id; folderMenuOpen = false },
+                            )
+                        }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TextButton(onClick = { blocks.add(BlockPayload(type = BlockType.TEXT, text = "")) }) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text("正文段")
+                    }
+                    TextButton(onClick = {
+                        blocks.add(BlockPayload(type = BlockType.LIST, items = listOf(ItemPayload(text = ""))))
+                    }) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text("清单")
+                    }
+                    TextButton(onClick = {
+                        blocks.add(BlockPayload(type = BlockType.CALC, items = listOf(ItemPayload(text = ""))))
+                    }) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text("计算")
+                    }
+                }
+
+                // 提醒时间
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("提醒", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        reminderAt?.let { formatTime(it) } ?: "未设置",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = { showTimePicker = true }) {
+                        Text(if (reminderAt == null) "设置时间" else "修改")
+                    }
+                    if (reminderAt != null) {
+                        TextButton(onClick = { reminderAt = null }) { Text("取消提醒") }
+                    }
+                }
+
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Checkbox(checked = locked, onCheckedChange = { locked = it })
+                    Text("加锁此笔记", style = MaterialTheme.typography.bodyLarge)
+                }
             }
 
             if (showTimePicker) {
@@ -290,15 +308,20 @@ private fun TextBlockCard(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onDelete: () -> Unit,
+    fillHeight: Boolean = false,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        Modifier.then(if (fillHeight) Modifier.fillMaxHeight() else Modifier),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         BlockHeader("正文段", canMoveUp, canMoveDown, onMoveUp, onMoveDown, onDelete)
         OutlinedTextField(
             value = block.text,
             onValueChange = onText,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().weight(1f),
             placeholder = { Text("今天发生了什么？") },
-            minLines = 4,
+            minLines = 6,
+            maxLines = Int.MAX_VALUE,
         )
     }
 }
