@@ -93,17 +93,44 @@ abstract class AppDatabase : RoomDatabase() {
 
         private val MIGRATION_9_10 = object : Migration(9, 10) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                // FSRS 状态列：稳定度/难度/经过天数/调度间隔天数。
-                db.execSQL("ALTER TABLE review_cards ADD COLUMN stability REAL NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE review_cards ADD COLUMN difficulty REAL NOT NULL DEFAULT 5")
-                db.execSQL("ALTER TABLE review_cards ADD COLUMN elapsedDays REAL NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE review_cards ADD COLUMN scheduledDays REAL NOT NULL DEFAULT 0")
+                // 旧 SM-2 表带 ease 列且列默认值/口径与 FSRS 实体不一致；
+                // ALTER 无法删列，故按实体当前结构重建表，拷贝存量数据后替换旧表。
+                // 不丢任何复习卡：ease 为废弃状态量，不再迁移。
+                db.execSQL(
+                    "CREATE TABLE review_cards_new (" +
+                        "id TEXT NOT NULL PRIMARY KEY, " +
+                        "noteId TEXT NOT NULL, " +
+                        "front TEXT NOT NULL, " +
+                        "back TEXT NOT NULL, " +
+                        "sourceText TEXT NOT NULL, " +
+                        "state INTEGER NOT NULL, " +
+                        "dueAt INTEGER NOT NULL, " +
+                        "intervalMin INTEGER NOT NULL DEFAULT 0, " +
+                        "stability REAL NOT NULL DEFAULT 0, " +
+                        "difficulty REAL NOT NULL DEFAULT 5, " +
+                        "elapsedDays REAL NOT NULL DEFAULT 0, " +
+                        "scheduledDays REAL NOT NULL DEFAULT 0, " +
+                        "reps INTEGER NOT NULL DEFAULT 0, " +
+                        "lapses INTEGER NOT NULL DEFAULT 0, " +
+                        "lastReviewAt INTEGER, " +
+                        "createdAt INTEGER NOT NULL, " +
+                        "updatedAt INTEGER NOT NULL, " +
+                        "deleted INTEGER NOT NULL DEFAULT 0" +
+                        ")"
+                )
                 // 存量卡片按旧 intervalMin 回填初始稳定度（天），难度取中性 5；下次复习起走 FSRS。
                 db.execSQL(
-                    "UPDATE review_cards SET stability = CASE " +
-                        "WHEN intervalMin > 0 THEN MIN(intervalMin / 1440.0, 36500.0) ELSE 0 END " +
-                        "WHERE deleted = 0"
+                    "INSERT INTO review_cards_new (" +
+                        "id, noteId, front, back, sourceText, state, dueAt, intervalMin, " +
+                        "stability, difficulty, elapsedDays, scheduledDays, reps, lapses, " +
+                        "lastReviewAt, createdAt, updatedAt, deleted) " +
+                        "SELECT id, noteId, front, back, sourceText, state, dueAt, intervalMin, " +
+                        "CASE WHEN intervalMin > 0 THEN MIN(intervalMin / 1440.0, 36500.0) ELSE 0 END, " +
+                        "5, 0, 0, reps, lapses, lastReviewAt, createdAt, updatedAt, deleted " +
+                        "FROM review_cards"
                 )
+                db.execSQL("DROP TABLE review_cards")
+                db.execSQL("ALTER TABLE review_cards_new RENAME TO review_cards")
             }
         }
 
