@@ -123,6 +123,40 @@ fun SettingsScreen(
         )
     }
 
+    var pendingOfflineFormat by remember { mutableStateOf("md") }
+
+    // 离线单文件导出：Markdown / HTML / 开放记忆 bundle
+    val offlineExporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        busy = true
+        val format = pendingOfflineFormat
+        noteVm.exportOffline(format,
+            onResult = { text ->
+                runCatching { contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } }
+                busy = false
+                status = when (format) { "html" -> "HTML 离线包已导出"; "bundle" -> "记忆包已导出"; else -> "Markdown 已导出" }
+            },
+            onError = { busy = false; status = "导出失败：$it" },
+        )
+    }
+
+    val bundleExporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        busy = true
+        noteVm.exportMemoryBundle(
+            onResult = { json ->
+                runCatching { contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } }
+                busy = false
+                status = "开放记忆包已导出（含墓碑溯源与校验和）"
+            },
+            onError = { busy = false; status = "导出失败：$it" },
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -320,6 +354,19 @@ fun SettingsScreen(
                 }) { Text("导出备份") }
                 OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) }) {
                     Text("导入备份")
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    pendingOfflineFormat = "md"
+                    offlineExporter.launch("yunjian-export.md")
+                }) { Text("导出 Markdown") }
+                OutlinedButton(onClick = {
+                    pendingOfflineFormat = "html"
+                    offlineExporter.launch("yunjian-export.html")
+                }) { Text("导出 HTML") }
+                OutlinedButton(onClick = { bundleExporter.launch("yunjian-memory.json") }) {
+                    Text("导出记忆包")
                 }
             }
             status?.let {

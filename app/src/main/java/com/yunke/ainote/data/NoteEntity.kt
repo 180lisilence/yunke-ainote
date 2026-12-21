@@ -45,4 +45,24 @@ data class NoteEntity(
     val accessCount: Int = 0,
     /** 软删除时间戳；null 表示未删除 */
     val deletedAt: Long? = null,
-)
+    /** 治理置信度 0~1：本地规则/模型评估后对条目可靠性的打分，默认中性 0.5。 */
+    val confidence: Float = 0.5f,
+    /** 用户标记重要性 0~1，默认 0.5；置顶加权在此基础上叠加。 */
+    val importance: Float = 0.5f,
+    /** 信任级：trusted（本人记录）/ imported（外部导入）/ untrusted（隔离上下文，不进问答）。 */
+    val trustLevel: String = TRUST_TRUSTED,
+    /** 衰减分 0~1：随时间与低访问衰减，越低越倾向归档；由治理规则刷新。 */
+    val decayScore: Float = 1f,
+    /** 被「忽略」推荐位的次数；次数越多浮现权重越低。 */
+    val dismissCount: Int = 0,
+    /** 自动归档标记：低价值条目归置后不进默认列表，可在归档区恢复。 */
+    val archived: Boolean = false,
+    /** 墓碑标记：永久删除/过期条目留一条可验证删除记录，不参与检索与浮现。 */
+    val tombstoned: Boolean = false,
+) {
+    companion object {
+        const val TRUST_TRUSTED = "trusted"
+        const val TRUST_IMPORTED = "imported"
+        const val TRUST_UNTRUSTED = "untrusted"
+    }
+}

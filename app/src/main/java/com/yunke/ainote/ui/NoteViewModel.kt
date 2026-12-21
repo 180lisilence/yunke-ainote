@@ -12,7 +12,10 @@ import com.yunke.ainote.data.BackupData
 import com.yunke.ainote.data.ChatMessageEntity
 import com.yunke.ainote.data.FolderEntity
 import com.yunke.ainote.data.NoteEntity
+import com.yunke.ainote.data.NoteRelationEntity
 import com.yunke.ainote.data.NoteRepository
+import com.yunke.ainote.data.OfflineExporter
+import com.yunke.ainote.data.MemoryBundle
 import com.yunke.ainote.data.NoteType
 import com.yunke.ainote.data.RevisionEntity
 import com.yunke.ainote.log.Sanitize
@@ -45,7 +48,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
     init {
         val db = AppDatabase.getInstance(app)
         store = SettingsStore(app)
-        repository = NoteRepository(db.noteDao(), db.reviewCardDao())
+        repository = NoteRepository(db.noteDao(), db.reviewCardDao(), db.noteRelationDao())
         attachmentRepository = AttachmentRepository(app, db.attachmentDao())
         filteredNotesFlow = _filteredFolder
             .flatMapLatest { folderId -> repository.notesInFolder(folderId) }
@@ -71,6 +74,9 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
             initialValue = emptyList(),
         )
         viewModelScope.launch { repository.cleanDirtyData() }
+        viewModelScope.launch {
+            repository.refreshGovernance(store.decayRate, store.archiveThreshold)
+        }
     }
 
     fun setFolderFilter(folderId: String?) {
@@ -124,6 +130,46 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
 
     fun togglePin(note: NoteEntity) {
         viewModelScope.launch { repository.togglePin(note) }
+    }
+
+    fun toggleArchive(note: NoteEntity) {
+        viewModelScope.launch { repository.toggleArchive(note) }
+    }
+
+    fun dismissRecommendation(noteId: String) {
+        viewModelScope.launch { repository.dismissRecommendation(noteId) }
+    }
+
+    fun updateGovernance(id: String, importance: Float, confidence: Float, trustLevel: String) {
+        viewModelScope.launch { repository.updateGovernance(id, importance, confidence, trustLevel) }
+    }
+
+    /** 浮现推荐列表（久未回看 + 共现 + 置顶，忽略反馈降权）。 */
+    fun recommendNotes(limit: Int = 6, onDone: (List<NoteEntity>) -> Unit) {
+        viewModelScope.launch { onDone(repository.recommendNotes(limit)) }
+    }
+
+    /** 近重复分组（每组 ≥2 条，并排看原文）。 */
+    fun duplicateGroups(onDone: (List<List<NoteEntity>>) -> Unit) {
+        viewModelScope.launch { onDone(repository.nearDuplicateGroups()) }
+    }
+
+    /** 时间流列表（按 createdAt）。 */
+    fun timelineNotes(descending: Boolean = true, onDone: (List<NoteEntity>) -> Unit) {
+        viewModelScope.launch { onDone(repository.timelineNotes(descending)) }
+    }
+
+    /** 全部演化关系（图谱视图）。 */
+    fun relations(onDone: (List<NoteRelationEntity>) -> Unit) {
+        viewModelScope.launch { repository.allRelations().collect { onDone(it) } }
+    }
+
+    fun confirmRelation(id: String, resolved: Boolean) {
+        viewModelScope.launch { repository.confirmRelation(id, resolved) }
+    }
+
+    fun deleteRelation(id: String) {
+        viewModelScope.launch { repository.deleteRelation(id) }
     }
 
     fun setTodoAllDone(noteId: String, done: Boolean) {
@@ -265,6 +311,13 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                             createdAt = o.optLong("createdAt", 0),
                             updatedAt = o.optLong("updatedAt", 0),
                             deletedAt = if (o.isNull("deletedAt")) null else o.optLong("deletedAt", 0),
+                            importance = o.optDouble("importance", 0.5).toFloat(),
+                            confidence = o.optDouble("confidence", 0.5).toFloat(),
+                            trustLevel = o.optString("trustLevel").ifBlank { NoteEntity.TRUST_IMPORTED },
+                            decayScore = o.optDouble("decayScore", 1.0).toFloat(),
+                            dismissCount = o.optInt("dismissCount", 0),
+                            archived = o.optBoolean("archived", false),
+                            tombstoned = o.optBoolean("tombstoned", false),
                         )
                     }
                 } ?: emptyList()
@@ -307,6 +360,33 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
             }.onSuccess { onDone(it) }.onFailure { onError(Sanitize.message(it, "导入失败")) }
         }
     }
+
+    /** 离线单文件导出：Markdown 或自包含 HTML，结果字符串交给界面写文件/分享。 */
+    fun exportOffline(format: String, onResult: (String) -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                val notes = repository.exportAll().notes
+                when (format.lowercase()) {
+                    "html" -> OfflineExporter.toHtml(notes)
+                    else -> OfflineExporter.toMarkdown(notes)
+                }
+            }.onSuccess { onResult(it) }.onFailure { onError(Sanitize.message(it, "导出失败")) }
+        }
+    }
+
+    /** 开放记忆 bundle：结构化 JSON，含治理字段、演化关系、墓碑溯源与校验和。 */
+    fun exportMemoryBundle(onResult: (String) -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                val data = repository.exportAll()
+                val relations = repository.allRelationsOnce()
+                MemoryBundle.build(data.notes, relations, data.revisions)
+            }.onSuccess { onResult(it) }.onFailure { onError(Sanitize.message(it, "导出失败")) }
+        }
+    }
+
+    /** 校验 bundle：返回 null 表示通过；否则返回错误说明。 */
+    fun verifyBundle(json: String): String? = MemoryBundle.verify(json)
 
     private companion object {
         const val BACKUP_SCHEMA = AppConfig.BACKUP_SCHEMA

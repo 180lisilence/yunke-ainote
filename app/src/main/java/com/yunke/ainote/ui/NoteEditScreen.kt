@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -68,6 +70,8 @@ fun NoteEditScreen(
     onBack: () -> Unit,
     onSave: (type: String, title: String, body: String, itemsJson: String?, blocksJson: String?, folderId: String?, reminderAt: Long?, locked: Boolean, existing: NoteEntity?) -> Unit,
     onDelete: (String) -> Unit,
+    /** 选中文字 AI 改写：传入动作与原文，返回改写结果；null 表示模型未就绪或失败。 */
+    onAiEdit: (action: String, selection: String, onResult: (String?) -> Unit) -> Unit = { _, _, _ -> },
 ) {
     val source = decrypted ?: existing
     val isNew = source == null
@@ -144,6 +148,7 @@ fun NoteEditScreen(
                         onMoveUp = { if (index > 0) blocks.add(index - 1, blocks.removeAt(index)) },
                         onMoveDown = { if (index < blocks.lastIndex) blocks.add(index + 1, blocks.removeAt(index)) },
                         onDelete = { blocks.removeAt(index) },
+                        onAiEdit = onAiEdit,
                         fillHeight = true,
                     )
                     BlockType.LIST -> ListBlockCard(
@@ -308,21 +313,82 @@ private fun TextBlockCard(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onDelete: () -> Unit,
+    onAiEdit: (action: String, selection: String, onResult: (String?) -> Unit) -> Unit,
     fillHeight: Boolean = false,
 ) {
+    var selection by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var aiMessage by remember { mutableStateOf<String?>(null) }
+    var textFieldState by remember {
+        mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(block.text))
+    }
+    // 外部覆盖正文（如解密回填）时同步到本地输入框。
+    LaunchedEffect(block.text) {
+        if (textFieldState.text != block.text) {
+            textFieldState = androidx.compose.ui.text.input.TextFieldValue(block.text)
+        }
+    }
+
     Column(
         Modifier.then(if (fillHeight) Modifier.fillMaxHeight() else Modifier),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         BlockHeader("正文段", canMoveUp, canMoveDown, onMoveUp, onMoveDown, onDelete)
         OutlinedTextField(
-            value = block.text,
-            onValueChange = onText,
+            value = textFieldState,
+            onValueChange = {
+                textFieldState = it
+                onText(it.text)
+                selection = it.selection.let { sel ->
+                    if (!sel.collapsed && it.text.isNotBlank()) it.text.substring(sel.start, sel.end) else ""
+                }
+            },
             modifier = Modifier.fillMaxWidth().weight(1f),
             placeholder = { Text("今天发生了什么？") },
             minLines = 6,
             maxLines = Int.MAX_VALUE,
         )
+
+        // 选中文字 AI 工具条：有选中内容时显示；未选则提示先选中。
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            com.yunke.ainote.ai.TextEditor.Action.entries.forEach { action ->
+                TextButton(
+                    enabled = !busy && selection.isNotBlank(),
+                    onClick = {
+                        busy = true
+                        aiMessage = null
+                        onAiEdit(action.name, selection) { result ->
+                            busy = false
+                            if (result != null) {
+                                val current = textFieldState.text
+                                val start = textFieldState.selection.start
+                                val end = textFieldState.selection.end
+                                val replaced = current.replaceRange(start, end, result)
+                                val newState = androidx.compose.ui.text.input.TextFieldValue(
+                                    text = replaced,
+                                    selection = androidx.compose.ui.text.TextRange(start + result.length),
+                                )
+                                textFieldState = newState
+                                onText(replaced)
+                                selection = ""
+                            } else {
+                                aiMessage = "模型未就绪或改写失败"
+                            }
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
+                    Text(if (busy) "…" else action.label, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+        aiMessage?.let {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+        }
     }
 }
 

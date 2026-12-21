@@ -193,8 +193,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
             // 2) 检索本地笔记作为问答证据；排除本轮刚存的本条，不把自己当依据
             val evidence = runCatching {
-                repository.searchNotes(userMsg.content).filterNot { it.id == saved?.id }
+                repository.searchNotesWithContext(userMsg.content).filterNot { it.id == saved?.id }
             }.getOrDefault(emptyList())
+            val refs = evidence.joinToString(",") { it.id }
             val qaPrompt = buildQaPrompt(userMsg.content, evidence, history)
 
             val p = _params.value
@@ -260,10 +261,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
 
             val finalReply = buildFinalReply(reply, saved?.note?.title)
-            updateMessage(replyId) { it.copy(content = finalReply, reasoning = reasoning) }
+            updateMessage(replyId) { it.copy(content = finalReply, reasoning = reasoning, refs = refs.ifBlank { null }) }
 
             val persisted = _messages.value.firstOrNull { it.id == replyId }
-                ?: ChatMessage(role = "assistant", content = reply, reasoning = reasoning)
+                ?: ChatMessage(role = "assistant", content = reply, reasoning = reasoning, refs = refs.ifBlank { null })
             persist(persisted)
 
             usage?.let {
@@ -276,8 +277,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         _messages.update { list -> list.map { if (it.id == id) transform(it) else it } }
     }
 
-    /** 抽取专用的单轮整段补全。 */
-    private fun completeOnce(prompt: String): String = when (_channel.value) {
+    /** 抽取/改写专用的单轮整段补全（对外暴露，供编辑器工具条复用）。 */
+    fun completeOnce(prompt: String): String = when (_channel.value) {
         ChannelType.LOCAL -> {
             if (manager.state.value != ModelState.LOADED) throw IllegalStateException("本地模型未加载")
             manager.chat(prompt)
@@ -431,6 +432,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     content = body.ifBlank { think ?: it.content },
                     reasoning = think,
                     timestamp = it.createdAt,
+                    refs = it.refs,
                 )
             }
         }
@@ -445,6 +447,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     role = msg.role,
                     content = msg.content,
                     reasoning = msg.reasoning,
+                    refs = msg.refs,
                     createdAt = msg.timestamp,
                 ),
             )

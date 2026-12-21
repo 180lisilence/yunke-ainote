@@ -8,6 +8,7 @@ import java.util.UUID
 class NoteRepository(
     private val dao: NoteDao,
     private val reviewDao: ReviewCardDao? = null,
+    private val relationDao: NoteRelationDao? = null,
 ) {
 
     val notes: Flow<List<NoteEntity>> = dao.observeActive()
@@ -332,11 +333,123 @@ class NoteRepository(
 
     suspend fun permanentDelete(id: String) {
         reviewDao?.deleteForNote(id)
+        relationDao?.deleteForNote(id)
         dao.permanentDelete(id)
     }
 
     suspend fun togglePin(note: NoteEntity) =
         dao.setPinned(note.id, !note.isPinned, System.currentTimeMillis())
+
+    /** 归档 / 取消归档；归档条目不进默认列表，可在归档区恢复。 */
+    suspend fun toggleArchive(note: NoteEntity) {
+        dao.setArchived(note.id, !note.archived, System.currentTimeMillis())
+    }
+
+    /** 忽略本次推荐：忽略次数 +1，浮现分随之降低。 */
+    suspend fun dismissRecommendation(noteId: String) =
+        dao.incrementDismiss(noteId, System.currentTimeMillis())
+
+    /**
+     * 刷新全量治理衰减分；低于阈值的条目自动归档。
+     * 纯规则，不删除任何记录；归档可恢复。
+     */
+    suspend fun refreshGovernance(decayRate: Float, archiveThreshold: Float) {
+        val now = System.currentTimeMillis()
+        dao.exportAll().forEach { note ->
+            if (note.archived || note.tombstoned) return@forEach
+            val score = GovernanceEngine.decayScore(note, now, decayRate)
+            dao.updateDecay(note.id, score, now)
+            if (score < archiveThreshold) dao.setArchived(note.id, true, now)
+        }
+    }
+
+    /** 更新重要性 / 置信度 / 信任级。 */
+    suspend fun updateGovernance(id: String, importance: Float, confidence: Float, trustLevel: String) {
+        dao.updateGovernance(id, importance.coerceIn(0f, 1f), confidence.coerceIn(0f, 1f), trustLevel, System.currentTimeMillis())
+    }
+
+    /** 永久删除：先写墓碑标记（保留可验证删除记录），再清复习卡与关系。 */
+    suspend fun permanentDeleteWithTombstone(id: String) {
+        reviewDao?.deleteForNote(id)
+        relationDao?.deleteForNote(id)
+        dao.markTombstone(id, System.currentTimeMillis())
+    }
+
+    // ---- 演化关系 ----
+
+    suspend fun addRelation(sourceId: String, targetId: String, type: String, source: String = NoteRelationEntity.REL_SOURCE_RULE, confidence: Float = 0.5f) {
+        if (sourceId == targetId) return
+        val now = System.currentTimeMillis()
+        relationDao?.upsert(
+            NoteRelationEntity(
+                id = UUID.randomUUID().toString(),
+                sourceId = sourceId,
+                targetId = targetId,
+                type = type,
+                source = source,
+                confidence = confidence,
+                createdAt = now,
+                updatedAt = now,
+            ),
+        )
+    }
+
+    suspend fun confirmRelation(id: String, resolved: Boolean) =
+        relationDao?.setResolved(id, resolved, System.currentTimeMillis()) ?: Unit
+
+    suspend fun deleteRelation(id: String) =
+        relationDao?.delete(id) ?: Unit
+
+    fun relationsForNote(noteId: String) = relationDao?.observeForNote(noteId)
+        ?: kotlinx.coroutines.flow.flowOf(emptyList())
+
+    /** 浮现推荐：久未打开 + 共现 + 置顶打分；忽略次数压低权重；排除归档/墓碑/回收站。 */
+    suspend fun recommendNotes(limit: Int = 6): List<NoteEntity> {
+        val now = System.currentTimeMillis()
+        // 近 7 天笔记的结构化集合，作为共现上下文。
+        val weekMs = 7L * 24 * 60 * 60 * 1000
+        val recent = dao.exportAll().filter { now - it.updatedAt <= weekMs }
+        val ctxTags = recent.flatMap { GovernanceEngine.fieldSets(it).first }.toSet()
+        val ctxPeople = recent.flatMap { GovernanceEngine.fieldSets(it).second }.toSet()
+        val ctxPlaces = recent.flatMap { GovernanceEngine.fieldSets(it).third }.toSet()
+        return dao.exportAll()
+            .filter { !it.archived && !it.tombstoned }
+            .map { it to GovernanceEngine.recommendationScore(it, now, ctxTags, ctxPeople, ctxPlaces) }
+            .sortedByDescending { it.second }
+            .take(limit)
+            .map { it.first }
+    }
+
+    /** 近重复分组：按标题/正文相似度阈值聚成组，仅返回含 ≥2 条的组。 */
+    suspend fun nearDuplicateGroups(threshold: Float = 0.55f): List<List<NoteEntity>> {
+        val notes = dao.exportAll().filter { !it.archived && !it.tombstoned }
+        val groups = mutableListOf<MutableList<NoteEntity>>()
+        notes.forEach { note ->
+            val match = groups.firstOrNull { g -> g.any { GovernanceEngine.similarity(it, note) >= threshold } }
+            if (match == null) groups.add(mutableListOf(note)) else match.add(note)
+        }
+        return groups.filter { it.size >= 2 }.sortedByDescending { it.size }
+    }
+
+    /** 时间流：按 createdAt 升序/降序，供时间线回溯。 */
+    suspend fun timelineNotes(descending: Boolean = true): List<NoteEntity> {
+        val notes = dao.exportAll()
+        return if (descending) notes.sortedByDescending { it.createdAt } else notes.sortedBy { it.createdAt }
+    }
+
+    /** 关键词检索（不可信条目按设置排除出问答上下文）。 */
+    suspend fun searchNotesWithContext(query: String, limit: Int = 7, excludeUntrusted: Boolean = true): List<NoteEntity> {
+        val q = query.trim()
+        val base = searchNotes(q, limit)
+        return if (excludeUntrusted) base.filter { it.trustLevel != NoteEntity.TRUST_UNTRUSTED } else base
+    }
+
+    fun allRelations() = relationDao?.observeAll()
+        ?: kotlinx.coroutines.flow.flowOf(emptyList())
+
+    /** 一次性读取全部关系（导出/快照用，不挂订阅）。 */
+    suspend fun allRelationsOnce(): List<NoteRelationEntity> =
+        relationDao?.getAllOnce() ?: emptyList()
 
     /** 待办整组勾选/取消：翻转该笔记全部子项的完成态。 */
     suspend fun setTodoAllDone(noteId: String, done: Boolean) {

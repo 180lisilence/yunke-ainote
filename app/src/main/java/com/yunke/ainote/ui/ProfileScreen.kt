@@ -24,7 +24,9 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
@@ -143,6 +145,9 @@ private fun iconFor(item: Secondary) = when (item) {
     Secondary.Review -> Icons.Outlined.Schedule
     Secondary.Folders -> Icons.Outlined.Folder
     Secondary.Calendar -> Icons.Outlined.CalendarMonth
+    Secondary.Timeline -> Icons.Outlined.Schedule
+    Secondary.Duplicates -> Icons.Outlined.Description
+    Secondary.Relations -> Icons.Outlined.Hub
     Secondary.Trash -> Icons.Outlined.DeleteOutline
     Secondary.Settings -> Icons.Outlined.Settings
     Secondary.Logs -> Icons.Outlined.Info

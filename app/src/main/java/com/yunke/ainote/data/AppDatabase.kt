@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 /**
  * 本地数据库。
  *
- * 迁移策略：当前 schema 为 version 7。新增/调整列时：
+ * 迁移策略：当前 schema 为 version 11。新增/调整列时：
  * 1. 递增 version；2. 在 [Migration] 中写列变更并迁移存量数据；
  * 3. 通过 addMigrations 注册。不使用破坏性兜底：漏 Migration 应在编译/测试期暴露，
  *    而不是在用户设备上静默清库。
@@ -21,10 +21,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * MIGRATION_7_8：新增 review_cards 复习卡表；notes 补 lastOpenedAt / accessCount 访问统计列。
  * MIGRATION_8_9：notes 补 blocksJson 块堆叠列。
  * MIGRATION_9_10：review_cards 由 SM-2 状态迁移到 FSRS 状态（stability/difficulty/elapsedDays/scheduledDays）。
+ * MIGRATION_10_11：notes 补治理字段（confidence/importance/trustLevel/decayScore/dismissCount/archived/tombstoned）；
+ *                  新增 note_relations 演化关系表。
  */
 @Database(
-    entities = [NoteEntity::class, RevisionEntity::class, ChatMessageEntity::class, FolderEntity::class, AttachmentEntity::class, ReviewCardEntity::class],
-    version = 10,
+    entities = [NoteEntity::class, RevisionEntity::class, ChatMessageEntity::class, FolderEntity::class, AttachmentEntity::class, ReviewCardEntity::class, NoteRelationEntity::class],
+    version = 11,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -32,6 +34,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun chatMessageDao(): ChatMessageDao
     abstract fun attachmentDao(): AttachmentDao
     abstract fun reviewCardDao(): ReviewCardDao
+    abstract fun noteRelationDao(): NoteRelationDao
 
     companion object {
         @Volatile
@@ -134,6 +137,41 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 治理字段：存量条目按中性默认值回填。
+                db.execSQL("ALTER TABLE notes ADD COLUMN confidence REAL NOT NULL DEFAULT 0.5")
+                db.execSQL("ALTER TABLE notes ADD COLUMN importance REAL NOT NULL DEFAULT 0.5")
+                db.execSQL("ALTER TABLE notes ADD COLUMN trustLevel TEXT NOT NULL DEFAULT 'trusted'")
+                db.execSQL("ALTER TABLE notes ADD COLUMN decayScore REAL NOT NULL DEFAULT 1.0")
+                db.execSQL("ALTER TABLE notes ADD COLUMN dismissCount INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE notes ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE notes ADD COLUMN tombstoned INTEGER NOT NULL DEFAULT 0")
+                // 外部来源（AI/悬浮速记）条目标记为 imported，本人手动录入保持 trusted。
+                db.execSQL(
+                    "UPDATE notes SET trustLevel = 'imported' " +
+                        "WHERE source IS NOT NULL AND source != 'text'"
+                )
+                // 演化关系表。
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS note_relations (" +
+                        "id TEXT NOT NULL PRIMARY KEY, " +
+                        "sourceId TEXT NOT NULL, " +
+                        "targetId TEXT NOT NULL, " +
+                        "type TEXT NOT NULL, " +
+                        "source TEXT NOT NULL DEFAULT 'rule', " +
+                        "confidence REAL NOT NULL DEFAULT 0.5, " +
+                        "resolved INTEGER NOT NULL DEFAULT 0, " +
+                        "createdAt INTEGER NOT NULL, " +
+                        "updatedAt INTEGER NOT NULL" +
+                        ")"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_note_relations_sourceId ON note_relations(sourceId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_note_relations_targetId ON note_relations(targetId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_note_relations_type ON note_relations(type)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -141,7 +179,10 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     AppConfig.DB_NAME,
                 )
-                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                    .addMigrations(
+                        MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
+                        MIGRATION_9_10, MIGRATION_10_11,
+                    )
                     .build()
                     .also { INSTANCE = it }
             }

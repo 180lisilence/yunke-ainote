@@ -192,6 +192,21 @@ class SettingsStore(private val context: Context) {
         get() = sp.getBoolean(KEY_RELEASE_NOTICE_SEEN, false)
         set(value) = sp.edit().putBoolean(KEY_RELEASE_NOTICE_SEEN, value).apply()
 
+    /** 治理衰减速率系数（0.1~3.0）：越大条目衰减越快；默认 1.0。 */
+    var decayRate: Float
+        get() = sp.getString(KEY_DECAY_RATE, "1.0")?.toFloatOrNull()?.coerceIn(0.1f, 3.0f) ?: 1.0f
+        set(value) = sp.edit().putString(KEY_DECAY_RATE, value.coerceIn(0.1f, 3.0f).toString()).apply()
+
+    /** 低于该衰减分自动归档（0~1）；默认 0.25。 */
+    var archiveThreshold: Float
+        get() = sp.getString(KEY_ARCHIVE_THRESHOLD, "0.25")?.toFloatOrNull()?.coerceIn(0.05f, 0.9f) ?: 0.25f
+        set(value) = sp.edit().putString(KEY_ARCHIVE_THRESHOLD, value.coerceIn(0.05f, 0.9f).toString()).apply()
+
+    /** 是否把不可信（untrusted）条目排除出问答上下文。 */
+    var excludeUntrustedFromContext: Boolean
+        get() = sp.getBoolean(KEY_EXCLUDE_UNTRUSTED, true)
+        set(value) = sp.edit().putBoolean(KEY_EXCLUDE_UNTRUSTED, value).apply()
+
     private companion object {
         const val KEY_CHANNEL = "channel"
         const val KEY_BASE = "remote_base"
@@ -217,5 +232,8 @@ class SettingsStore(private val context: Context) {
         const val KEY_CUSTOM_MODEL = "custom_model_url"
         const val KEY_FINISH_NOTICE_SEEN = "finish_notice_seen"
         const val KEY_RELEASE_NOTICE_SEEN = "release_notice_shown"
+        const val KEY_DECAY_RATE = "governance_decay_rate"
+        const val KEY_ARCHIVE_THRESHOLD = "governance_archive_threshold"
+        const val KEY_EXCLUDE_UNTRUSTED = "governance_exclude_untrusted"
     }
 }

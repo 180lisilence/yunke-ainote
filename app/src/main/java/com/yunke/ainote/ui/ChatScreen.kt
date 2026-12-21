@@ -1,5 +1,6 @@
 package com.yunke.ainote.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,6 +37,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -83,6 +86,8 @@ fun ChatScreen(
     onSend: (String) -> Unit,
     saveNoteFeedback: Map<String, String> = emptyMap(),
     onSaveReplyToNote: (String, String) -> Unit = { _, _ -> },
+    onOpenNote: (com.yunke.ainote.data.NoteEntity) -> Unit = {},
+    notes: List<com.yunke.ainote.data.NoteEntity> = emptyList(),
     isSending: Boolean = false,
 ) {
     var input by rememberSaveable { mutableStateOf("") }
@@ -147,6 +152,9 @@ fun ChatScreen(
                         msg = msg,
                         feedback = saveNoteFeedback[msg.id],
                         onSaveReply = { onSaveReplyToNote(msg.id, msg.content) },
+                        refs = msg.refs,
+                        notes = notes,
+                        onOpenNote = onOpenNote,
                     )
                 }
             }
@@ -491,6 +499,9 @@ private fun MessageBubble(
     msg: ChatMessage,
     feedback: String?,
     onSaveReply: () -> Unit,
+    refs: String?,
+    notes: List<com.yunke.ainote.data.NoteEntity>,
+    onOpenNote: (com.yunke.ainote.data.NoteEntity) -> Unit,
 ) {
     val isUser = msg.role == "user"
     val pending = msg.role != "user" && msg.content.isBlank()
@@ -544,6 +555,7 @@ private fun MessageBubble(
             }
             // 助手有效回复：提供明确的“存为笔记”操作与反馈
             if (!isUser && !pending) {
+                RefCards(refs = refs, notes = notes, onOpenNote = onOpenNote)
                 TextButton(
                     onClick = onSaveReply,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -562,6 +574,43 @@ private fun MessageBubble(
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 12.dp),
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RefCards(
+    refs: String?,
+    notes: List<com.yunke.ainote.data.NoteEntity>,
+    onOpenNote: (com.yunke.ainote.data.NoteEntity) -> Unit,
+) {
+    if (refs.isNullOrBlank()) return
+    val ids = refs.split(",").map { it.trim() }.filter { it.isNotBlank() }
+    val matched = ids.mapNotNull { id -> notes.firstOrNull { it.id == id } }
+    if (matched.isEmpty()) return
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("依据 ${matched.size} 条笔记", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        matched.forEach { note ->
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenNote(note) },
+            ) {
+                Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(
+                        Icons.Outlined.Description,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(localNoteTitle(note), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                        Text(note.rawText.lineFirstOrBlank(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
                 }
             }
         }
@@ -706,3 +755,9 @@ private fun stateLabel(
 
     ChannelType.REMOTE -> if (cfg.isReady) "云端 · 已配置" else "云端 · 未配置"
 }
+
+private fun String.lineFirstOrBlank(): String =
+    this.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+
+private fun localNoteTitle(note: com.yunke.ainote.data.NoteEntity): String =
+    noteTitle(note)

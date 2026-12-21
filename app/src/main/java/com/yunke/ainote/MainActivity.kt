@@ -18,6 +18,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.activity.compose.BackHandler
@@ -30,6 +32,7 @@ import com.yunke.ainote.ui.CalendarScreen
 import com.yunke.ainote.ui.ChatScreen
 import com.yunke.ainote.ui.ChatViewModel
 import com.yunke.ainote.ui.DocsScreen
+import com.yunke.ainote.ui.DuplicatesScreen
 import com.yunke.ainote.ui.FolderScreen
 import com.yunke.ainote.ui.LockGate
 import com.yunke.ainote.ui.LogScreen
@@ -39,9 +42,11 @@ import com.yunke.ainote.ui.NoteListScreen
 import com.yunke.ainote.ui.NoteViewModel
 import com.yunke.ainote.ui.ProfileScreen
 import com.yunke.ainote.ui.ReleaseNoticeDialog
+import com.yunke.ainote.ui.RelationsScreen
 import com.yunke.ainote.ui.ReviewScreen
 import com.yunke.ainote.ui.ReviewViewModel
 import com.yunke.ainote.ui.SettingsScreen
+import com.yunke.ainote.ui.TimelineScreen
 import com.yunke.ainote.ui.TodoScreen
 import com.yunke.ainote.ui.TrashScreen
 import com.yunke.ainote.ui.nav.MainTab
@@ -252,6 +257,11 @@ class MainActivity : ComponentActivity() {
                                 onSend = { chatVm.send(it) },
                                 saveNoteFeedback = saveNoteFeedback,
                                 onSaveReplyToNote = { id, content -> chatVm.saveReplyToNote(id, content) },
+                                onOpenNote = {
+                                    editingNew = false
+                                    editTarget = it
+                                },
+                                notes = notes,
                                 isSending = isSending,
                             )
 
@@ -294,6 +304,36 @@ class MainActivity : ComponentActivity() {
 
                             Secondary.Calendar -> CalendarScreen(
                                 notes = notes,
+                                onOpen = {
+                                    editingNew = false
+                                    editTarget = it
+                                },
+                                onBack = { popSecondary() },
+                            )
+
+                            Secondary.Timeline -> TimelineScreen(
+                                onLoad = { done -> vm.timelineNotes(true, done) },
+                                onOpen = {
+                                    editingNew = false
+                                    editTarget = it
+                                },
+                                onBack = { popSecondary() },
+                            )
+
+                            Secondary.Duplicates -> DuplicatesScreen(
+                                onLoad = { done -> vm.duplicateGroups(done) },
+                                onOpen = {
+                                    editingNew = false
+                                    editTarget = it
+                                },
+                                onBack = { popSecondary() },
+                            )
+
+                            Secondary.Relations -> RelationsScreen(
+                                notes = notes,
+                                onLoad = { done -> vm.relations(done) },
+                                onConfirm = { id, resolved -> vm.confirmRelation(id, resolved) },
+                                onDelete = { vm.deleteRelation(it) },
                                 onOpen = {
                                     editingNew = false
                                     editTarget = it
@@ -385,6 +425,15 @@ class MainActivity : ComponentActivity() {
                             vm.delete(it)
                             editingNew = false
                             editTarget = null
+                        },
+                        onAiEdit = { action, selection, onResult ->
+                            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                                val result = runCatching {
+                                    val act = com.yunke.ainote.ai.TextEditor.Action.valueOf(action)
+                                    com.yunke.ainote.ai.TextEditor.run(selection, act) { prompt -> chatVm.completeOnce(prompt) }
+                                }.getOrNull()
+                                onResult(result)
+                            }
                         },
                     )
                     }
