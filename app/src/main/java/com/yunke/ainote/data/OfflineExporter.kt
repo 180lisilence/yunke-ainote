@@ -64,11 +64,11 @@ object OfflineExporter {
             sb.appendLine("<section>")
             sb.appendLine("<h2>${index + 1}. ${escapeHtml(noteTitle(note))}</h2>")
             val meta = buildList {
-                add("类型：${NoteType.fromKey(note.type).label}")
-                note.mood?.takeIf { it.isNotBlank() }?.let { add("情绪：$it") }
-                note.tags?.takeIf { it.isNotBlank() }?.let { add("标签：$it") }
-                note.people?.takeIf { it.isNotBlank() }?.let { add("人物：$it") }
-                note.places?.takeIf { it.isNotBlank() }?.let { add("地点：$it") }
+                add("类型：${escapeHtml(NoteType.fromKey(note.type).label)}")
+                note.mood?.takeIf { it.isNotBlank() }?.let { add("情绪：${escapeHtml(it)}") }
+                note.tags?.takeIf { it.isNotBlank() }?.let { add("标签：${escapeHtml(it)}") }
+                note.people?.takeIf { it.isNotBlank() }?.let { add("人物：${escapeHtml(it)}") }
+                note.places?.takeIf { it.isNotBlank() }?.let { add("地点：${escapeHtml(it)}") }
                 add("创建：${dateFmt.format(Date(note.createdAt))}")
             }
             sb.appendLine("<p class=\"meta\">${meta.joinToString("　")}</p>")
@@ -78,7 +78,7 @@ object OfflineExporter {
                 sb.appendLine("<ul>")
                 items.forEach { item ->
                     val mark = if (item.done) "☑" else "☐"
-                    val extra = item.extra?.let { "（$it）" }.orEmpty()
+                    val extra = item.extra?.let { "（${escapeHtml(it)}）" }.orEmpty()
                     sb.appendLine("<li>$mark ${escapeHtml(item.text)}$extra</li>")
                 }
                 sb.appendLine("</ul>")

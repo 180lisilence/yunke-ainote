@@ -1,5 +1,6 @@
 package com.yunke.ainote.data
 
+import com.yunke.ainote.security.HashUtils
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -103,7 +104,7 @@ object MemoryBundle {
             put("revisions", revArr)
         }
 
-        val checksum = sha256(data.toString())
+        val checksum = HashUtils.sha256Hex(data.toString())
 
         val envelope = JSONObject().apply {
             put("schema", BUNDLE_SCHEMA)
@@ -126,7 +127,7 @@ object MemoryBundle {
         if (schema > BUNDLE_SCHEMA) return "bundle 版本过新（schema $schema），请升级应用"
         val data = root.optJSONObject("data") ?: return "缺少 data 段"
         val expected = root.optString("checksum", "")
-        if (expected.isNotBlank() && sha256(data.toString()) != expected.lowercase()) {
+        if (expected.isNotBlank() && HashUtils.sha256Hex(data.toString()) != expected.lowercase()) {
             return "校验和不一致，文件可能已损坏或被篡改"
         }
         return null
@@ -134,9 +135,4 @@ object MemoryBundle {
 
     private fun String.lineFirstOrBlank(): String =
         this.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-
-    private fun sha256(text: String): String {
-        val md = java.security.MessageDigest.getInstance("SHA-256")
-        return md.digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
-    }
 }

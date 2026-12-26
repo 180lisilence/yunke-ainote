@@ -24,6 +24,7 @@ import com.yunke.ainote.settings.UsageRecord
 import com.yunke.ainote.settings.UsageSnapshot
 import com.yunke.ainote.settings.UsageStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -73,6 +74,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     /** 是否有一轮回复进行中，用于禁止重复发送。 */
     private val _isSending = MutableStateFlow(false)
     val isSending: StateFlow<Boolean> = _isSending.asStateFlow()
+
+    /** 发送互斥锁：保证占用锁与入队原子化，杜绝双击并发进入同一原生引擎。 */
+    private val sendMutex = Mutex()
 
     /** 各条助手回复的存笔记反馈：key=消息 id，value=提示文案（成功/失败/重复）。 */
     private val _saveNoteFeedback = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -162,20 +166,20 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun send(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || _isSending.value) return
-        // 进入即占用发送锁，避免连发并发进入同一原生引擎导致上下文竞争崩溃
-        _isSending.value = true
-
-        val history = recentHistory(skipLastUser = false)
-        val userMsg = ChatMessage(role = "user", content = trimmed)
-        val replyMsg = ChatMessage(role = "assistant", content = "")
-        val replyId = replyMsg.id
-        _messages.update { it + userMsg + replyMsg }
-
         viewModelScope.launch(Dispatchers.IO) {
+            // 互斥锁占用：拿不到立即返回，避免双击并发进入同一原生引擎导致上下文竞争崩溃
+            if (!sendMutex.tryLock()) return@launch
+            _isSending.value = true
             try {
+                val history = recentHistory(skipLastUser = false)
+                val userMsg = ChatMessage(role = "user", content = trimmed)
+                val replyMsg = ChatMessage(role = "assistant", content = "")
+                val replyId = replyMsg.id
+                _messages.update { it + userMsg + replyMsg }
                 runSend(userMsg, history, replyId)
             } finally {
                 _isSending.value = false
+                sendMutex.unlock()
             }
         }
     }
@@ -457,6 +461,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val SESSION_ID = AppConfig.DEFAULT_SESSION_ID
-        private const val MAX_HISTORY_PER_SESSION = 200
+        private const val MAX_HISTORY_PER_SESSION = AppConfig.MAX_HISTORY_PER_SESSION
     }
 }

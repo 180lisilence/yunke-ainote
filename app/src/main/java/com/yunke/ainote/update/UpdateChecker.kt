@@ -9,6 +9,7 @@ import androidx.core.content.FileProvider
 import com.yunke.ainote.data.AppConfig
 import com.yunke.ainote.settings.SettingsStore
 import com.yunke.ainote.log.AppLog
+import com.yunke.ainote.security.HashUtils
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -205,7 +206,7 @@ class UpdateChecker(private val context: Context) {
             throw IllegalStateException("安装包体积不符（期望 ${info.size}，实际 ${tmp.length()}）")
         }
         if (info.sha256.isNotBlank()) {
-            val actual = sha256(tmp)
+            val actual = HashUtils.sha256Hex(tmp)
             if (actual != info.sha256) {
                 tmp.delete()
                 throw IllegalStateException("安装包校验失败（sha256 不一致）")
@@ -234,19 +235,6 @@ class UpdateChecker(private val context: Context) {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(intent)
-    }
-
-    private fun sha256(file: File): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buf = ByteArray(1048576)
-            while (true) {
-                val n = input.read(buf)
-                if (n < 0) break
-                md.update(buf, 0, n)
-            }
-        }
-        return md.digest().joinToString("") { "%02x".format(it) }
     }
 
     /** 校验下载包签名证书与当前安装包一致，防止被替换为篡改包。 */

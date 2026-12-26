@@ -20,8 +20,8 @@ android {
         applicationId = "com.yunke.ainote"
         minSdk = 24
         targetSdk = 34
-        versionCode = 38
-        versionName = "1.9.0"
+        versionCode = 39
+        versionName = "1.9.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
@@ -105,4 +105,6 @@ dependencies {
     kapt("androidx.room:room-compiler:2.6.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    testImplementation("junit:junit:4.13.2")
 }

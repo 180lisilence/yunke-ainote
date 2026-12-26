@@ -70,8 +70,8 @@ interface NoteDao {
     @Query("UPDATE notes SET importance = :importance, confidence = :confidence, trustLevel = :trustLevel, updatedAt = :ts WHERE id = :id")
     suspend fun updateGovernance(id: String, importance: Float, confidence: Float, trustLevel: String, ts: Long)
 
-    @Query("UPDATE notes SET decayScore = :score, updatedAt = :ts WHERE id = :id")
-    suspend fun updateDecay(id: String, score: Float, ts: Long)
+    @Query("UPDATE notes SET decayScore = :score, archived = :archived, updatedAt = :ts WHERE id = :id")
+    suspend fun updateGovernanceScore(id: String, score: Float, archived: Boolean, ts: Long)
 
     /** 永久删除同时写墓碑标记，保留可验证删除记录（不物理清除元数据）。 */
     @Query("UPDATE notes SET tombstoned = 1, deletedAt = :ts, archived = 0, updatedAt = :ts WHERE id = :id")
@@ -79,6 +79,9 @@ interface NoteDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(note: NoteEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(notes: List<NoteEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertFolder(folder: FolderEntity)

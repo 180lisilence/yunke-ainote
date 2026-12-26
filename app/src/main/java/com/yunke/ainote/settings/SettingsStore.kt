@@ -35,16 +35,31 @@ class SettingsStore(private val context: Context) {
 
     fun remoteConfig(): RemoteConfig = RemoteConfig(
         baseUrl = sp.getString(KEY_BASE, RemoteConfig.DEFAULT_BASE) ?: RemoteConfig.DEFAULT_BASE,
-        apiKey = sp.getString(KEY_KEY, "") ?: "",
+        apiKey = unsealApiKey(),
         modelName = sp.getString(KEY_MODEL, RemoteConfig.DEFAULT_MODEL) ?: RemoteConfig.DEFAULT_MODEL,
     )
 
     fun saveRemoteConfig(cfg: RemoteConfig) {
         sp.edit()
             .putString(KEY_BASE, cfg.baseUrl.trim())
-            .putString(KEY_KEY, cfg.apiKey.trim())
+            .putString(KEY_KEY, sealApiKey(cfg.apiKey.trim()))
             .putString(KEY_MODEL, cfg.modelName.trim())
             .apply()
+    }
+
+    /** apiKey 密封落库；空值存空串。兼容旧版明文：读到明文自动转密封。 */
+    private fun sealApiKey(plain: String): String =
+        if (plain.isBlank()) "" else runCatching { PinSealer.seal(context, plain) }.getOrDefault(plain)
+
+    private fun unsealApiKey(): String {
+        val raw = sp.getString(KEY_KEY, "") ?: ""
+        if (raw.isBlank()) return ""
+        if (PinSealer.isSealed(raw)) {
+            return runCatching { PinSealer.unseal(context, raw) }.getOrNull() ?: ""
+        }
+        // 旧版明文迁移：读出后立即改写为密封形式
+        sp.edit().putString(KEY_KEY, sealApiKey(raw)).apply()
+        return raw
     }
 
     fun chatParams(): ChatParams = ChatParams(

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.StatFs
 import com.yunke.ainote.data.AppConfig
 import com.yunke.ainote.log.AppLog
+import com.yunke.ainote.security.HashUtils
 import com.yunke.ainote.settings.SettingsStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -97,7 +98,7 @@ class ModelManager(context: Context) {
                 tmp.delete()
             }
             if (target.length() <= 0) throw IllegalStateException("模型文件为空")
-            if (MODEL_SHA256.isNotBlank() && sha256(target) != MODEL_SHA256) {
+            if (MODEL_SHA256.isNotBlank() && HashUtils.sha256Hex(target) != MODEL_SHA256) {
                 target.delete()
                 throw IllegalStateException("模型校验失败（sha256 不一致）")
             }
@@ -178,19 +179,6 @@ class ModelManager(context: Context) {
 
     private fun availableBytes(): Long =
         runCatching { StatFs(modelDir.absolutePath).availableBytes }.getOrDefault(0L)
-
-    private fun sha256(file: File): String {
-        val md = java.security.MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buf = ByteArray(1048576)
-            while (true) {
-                val n = input.read(buf)
-                if (n < 0) break
-                md.update(buf, 0, n)
-            }
-        }
-        return md.digest().joinToString("") { "%02x".format(it) }
-    }
 
     fun release() = synchronized(engineLock) {
         engine.release()

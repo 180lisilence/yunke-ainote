@@ -20,6 +20,7 @@ import com.yunke.ainote.data.NoteType
 import com.yunke.ainote.data.RevisionEntity
 import com.yunke.ainote.log.Sanitize
 import com.yunke.ainote.security.Crypto
+import com.yunke.ainote.security.HashUtils
 import com.yunke.ainote.settings.SettingsStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -238,7 +239,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                     put("schema", BACKUP_SCHEMA)
                     put("app", PACKAGE)
                     put("exportedAt", System.currentTimeMillis())
-                    put("checksum", sha256(payload.toString()))
+                    put("checksum", HashUtils.sha256Hex(payload.toString()))
                     put("data", payload)
                 }
                 val plain = envelope.toString(2)
@@ -278,7 +279,7 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val payload = root.optJSONObject("data") ?: root
                 val checksum = root.optString("checksum", "")
-                if (checksum.isNotBlank() && sha256(payload.toString()) != checksum.lowercase()) {
+                if (checksum.isNotBlank() && HashUtils.sha256Hex(payload.toString()) != checksum.lowercase()) {
                     throw IllegalStateException("备份校验和不一致，文件可能已损坏或被篡改")
                 }
 
@@ -391,10 +392,5 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val BACKUP_SCHEMA = AppConfig.BACKUP_SCHEMA
         const val PACKAGE = AppConfig.PACKAGE_NAME
-
-        fun sha256(text: String): String {
-            val md = java.security.MessageDigest.getInstance("SHA-256")
-            return md.digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
-        }
     }
 }

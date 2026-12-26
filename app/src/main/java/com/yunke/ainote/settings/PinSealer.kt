@@ -43,6 +43,13 @@ object PinSealer {
         return listOf(PREFIX, iv.b64(), sealed.b64()).joinToString(".")
     }
 
+    /** 判断字符串是否为本密封格式（供旧明文迁移判定）。 */
+    fun isSealed(blob: String?): Boolean {
+        if (blob == null) return false
+        val parts = blob.split(".")
+        return parts.size == 3 && parts[0] == PREFIX
+    }
+
     /** 解密封装；失败返回 null。 */
     fun unseal(context: Context, blob: String): String? {
         val parts = blob.split(".")

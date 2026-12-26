@@ -2,6 +2,7 @@ package com.yunke.ainote.remote
 
 import com.yunke.ainote.settings.RemoteConfig
 import com.yunke.ainote.settings.UsageRecord
+import com.yunke.ainote.log.AppLog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -196,7 +197,7 @@ class RemoteChatClient {
                             }
                             onDelta(content, reasoning)
                         }
-                    }
+                    }.onFailure { AppLog.w("Remote", "SSE 片段解析失败：$data", it) }
                 }
             }
         } finally {
@@ -208,11 +209,14 @@ class RemoteChatClient {
         } else null
     }
 
-    /** 归一化 baseUrl：去尾斜杠；缺协议时按 HTTPS 兜底，不允许明文 HTTP 降级。 */
+    /** 归一化 baseUrl：去尾斜杠；缺协议时按 HTTPS 兜底；显式明文 HTTP 一律拒绝。 */
     private fun normalizeBase(raw: String): String {
         var b = raw.trim().removeSuffix("/")
         if (b.isBlank()) return b
-        if (!b.startsWith("http://") && !b.startsWith("https://")) b = "https://$b"
+        if (b.startsWith("http://")) {
+            throw RemoteException("仅支持 HTTPS 端点，明文 HTTP 地址不安全")
+        }
+        if (!b.startsWith("https://")) b = "https://$b"
         return b
     }
 

@@ -355,11 +355,14 @@ class NoteRepository(
      */
     suspend fun refreshGovernance(decayRate: Float, archiveThreshold: Float) {
         val now = System.currentTimeMillis()
+        // 先在内存算完，再批量回写；低价值条目一并置归档，避免逐条往返写库
+        val toArchive = mutableListOf<String>()
         dao.exportAll().forEach { note ->
             if (note.archived || note.tombstoned) return@forEach
             val score = GovernanceEngine.decayScore(note, now, decayRate)
-            dao.updateDecay(note.id, score, now)
-            if (score < archiveThreshold) dao.setArchived(note.id, true, now)
+            val archive = score < archiveThreshold
+            dao.updateGovernanceScore(note.id, score, archive, now)
+            if (archive) toArchive.add(note.id)
         }
     }
 

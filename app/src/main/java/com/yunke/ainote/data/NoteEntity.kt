@@ -28,6 +28,7 @@ data class NoteEntity(
     val isPinned: Boolean = false,
     val sortOrder: Int = 0,
     val isEncrypted: Boolean = false,
+    /** 遗留兼容字段：现行 AES-GCM 盐已随密文 blob 前缀保存，本字段不参与密钥派生，仅为旧备份回搬保留。 */
     val encryptionSalt: String? = null,
     /** 形态子项 JSON 数组（清单/购物/计数/书签/时间线等）。 */
     val itemsJson: String? = null,

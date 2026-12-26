@@ -45,4 +45,20 @@ object AppConfig {
 
     /** 备份数据包 schema 版本。 */
     const val BACKUP_SCHEMA = 2
+
+    /** 对话上下文保留的历史轮数默认值。 */
+    const val DEFAULT_CTX_ROUNDS = 12
+
+    /** 单条会话保留的最大消息数（超出截断旧消息）。 */
+    const val MAX_HISTORY_PER_SESSION = 200
+
+    /** 本地检索单次召回条数默认值。 */
+    const val SEARCH_LIMIT = 7
+
+    /** 单条附件大小上限：50 MB（字节）。 */
+    const val MAX_ATTACHMENT_BYTES = 50L * 1024 * 1024
+
+    /** 笔记标题/正文摘要截断长度。 */
+    const val TITLE_MAX_CHARS = 20
+    const val SUMMARY_MAX_CHARS = 60
 }
