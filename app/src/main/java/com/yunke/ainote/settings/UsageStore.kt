@@ -1,7 +1,7 @@
 package com.yunke.ainote.settings
 
 import android.content.Context
-import com.yunke.ainote.data.AppConfig
+import com.yunke.ainote.core.config.AppConfig
 import org.json.JSONArray
 import org.json.JSONObject
 

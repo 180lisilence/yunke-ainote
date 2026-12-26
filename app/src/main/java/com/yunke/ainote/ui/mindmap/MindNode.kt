@@ -1,4 +1,4 @@
-package com.yunke.ainote.mindmap
+package com.yunke.ainote.ui.mindmap
 
 import com.yunke.ainote.data.NoteEntity
 import com.yunke.ainote.data.toItems

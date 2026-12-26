@@ -1,4 +1,4 @@
-package com.yunke.ainote.mindmap
+package com.yunke.ainote.ui.mindmap
 
 /** 布局后的节点：坐标为内容坐标系（未施加平移 / 缩放）。 */
 data class LayoutNode(

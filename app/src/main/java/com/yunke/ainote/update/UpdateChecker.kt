@@ -6,7 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
-import com.yunke.ainote.data.AppConfig
+import com.yunke.ainote.core.config.AppConfig
 import com.yunke.ainote.settings.SettingsStore
 import com.yunke.ainote.log.AppLog
 import com.yunke.ainote.security.HashUtils

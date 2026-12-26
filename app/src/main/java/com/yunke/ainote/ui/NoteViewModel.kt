@@ -4,8 +4,8 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.yunke.ainote.data.AppConfig
-import com.yunke.ainote.data.AppDatabase
+import com.yunke.ainote.core.config.AppConfig
+import com.yunke.ainote.di.AppContainer
 import com.yunke.ainote.data.AttachmentEntity
 import com.yunke.ainote.data.AttachmentRepository
 import com.yunke.ainote.data.BackupData
@@ -47,10 +47,9 @@ class NoteViewModel(app: Application) : AndroidViewModel(app) {
     val filteredNotes: StateFlow<List<NoteEntity>> get() = filteredNotesFlow
 
     init {
-        val db = AppDatabase.getInstance(app)
         store = SettingsStore(app)
-        repository = NoteRepository(db.noteDao(), db.reviewCardDao(), db.noteRelationDao())
-        attachmentRepository = AttachmentRepository(app, db.attachmentDao())
+        repository = AppContainer.noteRepository(app)
+        attachmentRepository = AppContainer.attachmentRepository(app)
         filteredNotesFlow = _filteredFolder
             .flatMapLatest { folderId -> repository.notesInFolder(folderId) }
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())

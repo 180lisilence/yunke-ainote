@@ -1,4 +1,4 @@
-package com.yunke.ainote.data
+package com.yunke.ainote.core.config
 
 /**
  * 应用集中常量配置：包名、私有目录名、本地库与配置文件名、

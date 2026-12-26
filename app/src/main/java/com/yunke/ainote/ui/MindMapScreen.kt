@@ -48,10 +48,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.yunke.ainote.data.NoteEntity
-import com.yunke.ainote.mindmap.LayoutNode
-import com.yunke.ainote.mindmap.MindLayout
-import com.yunke.ainote.mindmap.MindLayoutEngine
-import com.yunke.ainote.mindmap.MindMapBuilder
+import com.yunke.ainote.ui.mindmap.LayoutNode
+import com.yunke.ainote.ui.mindmap.MindLayout
+import com.yunke.ainote.ui.mindmap.MindLayoutEngine
+import com.yunke.ainote.ui.mindmap.MindMapBuilder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

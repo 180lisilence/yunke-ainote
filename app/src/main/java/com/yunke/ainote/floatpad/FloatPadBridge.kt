@@ -1,7 +1,7 @@
 package com.yunke.ainote.floatpad
 
 import android.content.Context
-import com.yunke.ainote.data.AppConfig
+import com.yunke.ainote.core.config.AppConfig
 import com.yunke.ainote.data.AppDatabase
 import com.yunke.ainote.data.NoteEntity
 import com.yunke.ainote.data.NoteType

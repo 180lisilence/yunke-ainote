@@ -1,5 +1,6 @@
 package com.yunke.ainote.data
 
+import com.yunke.ainote.core.config.AppConfig
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.PrimaryKey

@@ -5,8 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.yunke.ainote.ai.ExtractedNote
 import com.yunke.ainote.ai.NoteExtractor
-import com.yunke.ainote.data.AppConfig
-import com.yunke.ainote.data.AppDatabase
+import com.yunke.ainote.core.config.AppConfig
+import com.yunke.ainote.di.AppContainer
 import com.yunke.ainote.data.ChatMessageEntity
 import com.yunke.ainote.data.NoteEntity
 import com.yunke.ainote.data.NoteRepository
@@ -41,8 +41,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val settings = SettingsStore(app)
     private val manager = ModelManager(app)
     private val remoteClient = RemoteChatClient()
-    private val repository = NoteRepository(AppDatabase.getInstance(app).noteDao())
-    private val chatDao = AppDatabase.getInstance(app).chatMessageDao()
+    private val repository = AppContainer.noteRepository(app)
+    private val chatMessages = AppContainer.chatMessageRepository(app)
     private val usageStore = UsageStore(app)
 
     private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
@@ -424,7 +424,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             // 仅在列表为空时回填，避免异步结果覆盖会话进行中已发出的消息
             if (_messages.value.isNotEmpty()) return@launch
-            val history = runCatching { chatDao.loadForSession(SESSION_ID) }.getOrDefault(emptyList())
+            val history = runCatching { chatMessages.loadForSession(SESSION_ID) }.getOrDefault(emptyList())
             _messages.value = history.map {
                 val (think, body) = if (!it.reasoning.isNullOrBlank()) {
                     it.reasoning to it.content
@@ -444,7 +444,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun persist(msg: ChatMessage) {
         runCatching {
-            chatDao.insert(
+            chatMessages.insert(
                 ChatMessageEntity(
                     id = UUID.randomUUID().toString(),
                     sessionId = SESSION_ID,
@@ -455,7 +455,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     createdAt = msg.timestamp,
                 ),
             )
-            chatDao.trimHistory(SESSION_ID, MAX_HISTORY_PER_SESSION)
+            chatMessages.trimHistory(SESSION_ID, MAX_HISTORY_PER_SESSION)
         }
     }
 

@@ -20,8 +20,8 @@ android {
         applicationId = "com.yunke.ainote"
         minSdk = 24
         targetSdk = 34
-        versionCode = 39
-        versionName = "1.9.1"
+        versionCode = 40
+        versionName = "1.9.2"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")

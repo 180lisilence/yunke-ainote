@@ -3,11 +3,11 @@ package com.yunke.ainote.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.yunke.ainote.data.AppDatabase
 import com.yunke.ainote.data.NoteEntity
 import com.yunke.ainote.data.ReviewCardEntity
 import com.yunke.ainote.data.ReviewCardRepository
 import com.yunke.ainote.data.ReviewRating
+import com.yunke.ainote.di.AppContainer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.flatMapLatest
@@ -16,8 +16,8 @@ import kotlinx.coroutines.launch
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ReviewViewModel(app: Application) : AndroidViewModel(app) {
-    private val db = AppDatabase.getInstance(app)
-    private val repo = ReviewCardRepository(db.reviewCardDao(), db.noteDao())
+    // 经装配容器获取仓库，ViewModel 不再直接持有 AppDatabase / DAO。
+    private val repo = AppContainer.reviewCardRepository(app)
 
     private val tick = MutableStateFlow(0L)
 
@@ -62,5 +62,5 @@ class ReviewViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    suspend fun noteById(id: String): NoteEntity? = db.noteDao().getById(id)
+    suspend fun noteById(id: String): NoteEntity? = repo.noteById(id)
 }

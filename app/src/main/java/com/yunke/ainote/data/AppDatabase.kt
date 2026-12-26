@@ -1,5 +1,6 @@
 package com.yunke.ainote.data
 
+import com.yunke.ainote.core.config.AppConfig
 import android.content.Context
 import androidx.room.Database
 import androidx.room.Room

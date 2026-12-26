@@ -102,6 +102,9 @@ class ReviewCardRepository(
         )
     }
 
+    /** 按主键取笔记实体，供复习页校验/跳转；避免 ViewModel 直接持有 NoteDao。 */
+    suspend fun noteById(id: String): NoteEntity? = noteDao.getById(id)
+
     suspend fun softDelete(id: String) = dao.softDelete(id, System.currentTimeMillis())
 
     /** 笔记永久删除时连带清理其复习卡。 */

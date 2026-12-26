@@ -1,7 +1,7 @@
 package com.yunke.ainote.settings
 
 import android.content.Context
-import com.yunke.ainote.data.AppConfig
+import com.yunke.ainote.core.config.AppConfig
 
 /** 对话通道：本地 GGUF 模型 / 云端 OpenAI 兼容 API。 */
 enum class ChannelType { LOCAL, REMOTE }

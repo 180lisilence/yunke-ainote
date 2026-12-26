@@ -38,7 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import com.yunke.ainote.data.AppConfig
+import com.yunke.ainote.core.config.AppConfig
 import com.yunke.ainote.data.AttachmentEntity
 import java.io.File
 import java.text.SimpleDateFormat

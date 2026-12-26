@@ -2,7 +2,7 @@ package com.yunke.ainote.llm
 
 import android.content.Context
 import android.os.StatFs
-import com.yunke.ainote.data.AppConfig
+import com.yunke.ainote.core.config.AppConfig
 import com.yunke.ainote.log.AppLog
 import com.yunke.ainote.security.HashUtils
 import com.yunke.ainote.settings.SettingsStore

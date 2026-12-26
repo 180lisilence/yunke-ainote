@@ -3,7 +3,7 @@ package com.yunke.ainote.data
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
-import com.yunke.ainote.data.AppConfig
+import com.yunke.ainote.core.config.AppConfig
 import kotlinx.coroutines.flow.Flow
 import java.io.File
 import java.util.UUID
